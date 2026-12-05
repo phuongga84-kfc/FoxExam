@@ -1,0 +1,100 @@
+import * as lib from "../controllers/library.js";
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import * as auth from "../controllers/auth.js";
+import * as c from "../controllers/catalog.js";
+import * as s from "../controllers/statistics.js";
+import * as attempts from "../services/attempts.js";
+import { authorize, identify } from "../middlewares/auth.js";
+import { action } from "../utils/http.js";
+import { id } from "../validators/domain.js";
+export const api = Router();
+const limit = rateLimit({
+  windowMs: 900000,
+  limit: 40,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Quá nhiều yêu cầu. Vui lòng thử lại sau." },
+});
+api.post("/auth/register", limit, auth.register);
+api.post("/auth/login", limit, auth.login);
+api.post("/auth/refresh", auth.refresh);
+api.post("/auth/logout", auth.logout);
+api.post("/users/verify-email", limit, auth.verify);
+api.use(identify);
+const user = authorize(),
+  teacher = authorize("teacher"),
+  student = authorize("student");
+api.get("/auth/me", user, auth.me);
+api.get("/users/profile", user, auth.me);
+api.patch("/users/profile", user, auth.profile);
+api.patch("/users/change-password", user, auth.changePassword);
+api.route("/classes").get(user, c.classes).post(teacher, c.createClass);
+api.post("/classes/join", student, c.join);
+api
+  .route("/classes/:id")
+  .get(user, c.classDetail)
+  .patch(teacher, c.editClass)
+  .delete(teacher, c.archiveClass);
+api.post("/classes/:id/rotate-code", teacher, c.rotateCode);
+api.post("/classes/:id/leave", student, c.leave);
+api.get("/classes/:id/members", teacher, c.members);
+api.delete("/classes/:id/members/:userId", teacher, c.removeMember);
+api.get("/library", teacher, lib.library);
+api.route("/folders").get(teacher, lib.folders).post(teacher, lib.addFolder);
+api
+  .route("/folders/:id")
+  .patch(teacher, lib.renameFolder)
+  .delete(teacher, lib.deleteFolder);
+api.post("/library/move", teacher, lib.move);
+api.get("/exams/:id/leaderboard", lib.leaderboard);
+api.route("/exams").get(user, c.exams).post(teacher, c.createExam);
+api.get("/exams/code/:code", c.byCode);
+api
+  .route("/exams/:id")
+  .get(c.detail)
+  .patch(teacher, c.editExam)
+  .delete(teacher, c.examStatus("trashed"));
+api.post("/exams/:id/restore",teacher,c.examStatus("draft"));
+api.post("/exams/:id/copy", teacher, c.copyExam);
+api.post("/exams/:id/archive", teacher, c.examStatus("archived"));
+api.post("/exams/:id/publish", teacher, c.examStatus("published"));
+api.post(
+  "/exams/:id/start",
+  action((req, res) => attempts.start(req, res, id.parse(req.params.id))),
+);
+api.get(
+  "/attempts/:id",
+  action(async (req) =>
+    attempts.view(await attempts.owned(req, id.parse(req.params.id))),
+  ),
+);
+api.post("/attempts/:id/practice",action(req=>attempts.practice(req,id.parse(req.params.id))));
+api.patch(
+  "/attempts/:id/answers",
+  action((req) => attempts.save(req, id.parse(req.params.id))),
+);
+api.post(
+  "/attempts/:id/submit",
+  action(async (req) => {
+    const r = await attempts.finish(
+      await attempts.owned(req, id.parse(req.params.id)),
+    );
+    return { _id: r._id, status: r.status };
+  }),
+);
+api.get(
+  "/attempts/:id/result",
+  action(async (req) =>
+    attempts.result(
+      await attempts.owned(req, id.parse(req.params.id), true),
+      req.actor?.role === "teacher",
+    ),
+  ),
+);
+api.get("/statistics/teacher", teacher, s.overview);
+api.get("/statistics/student", student, s.overview);
+api.get("/statistics/classes/:id", teacher, s.classStats);
+api.get("/statistics/exams/:id", teacher, s.examStats);
+api.get("/results", user, s.results);
+api.get("/results/export", teacher, s.excel);

@@ -1,0 +1,200 @@
+.editor {
+  max-width: 1400px;
+  margin: auto;
+}
+.editor [hidden] {
+  display: none !important;
+}
+.editor-steps {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  gap: 8px;
+  padding: 8px;
+  margin: 0 0 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.editor-steps li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  color: var(--sub);
+  padding: 10px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border-radius: 9px;
+}
+.editor-steps [aria-current="step"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.editor-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.editor fieldset {
+  min-inline-size: 0;
+}
+.editor-cards,
+.editor-config {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editor .question-edit {
+  padding: 18px;
+  scroll-margin: 20px;
+}
+.question-edit .line {
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 0 10px;
+}
+.question-edit .line h2 {
+  margin: 0;
+  color: var(--accent);
+}
+.question-edit .actions {
+  margin: 0;
+  gap: 4px;
+}
+.question-edit .actions button,
+.question-edit .optionedit button {
+  padding: 5px 8px;
+  font-size: 0.84rem;
+}
+.editor .editor-source {
+  position: sticky;
+  top: 14px;
+  padding: 16px;
+}
+.editor-source h2 {
+  margin: 0;
+}
+.editor-source p {
+  margin: 0.4rem 0 0.9rem;
+  font-size: 0.9rem;
+}
+.editor-code {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.editor-code pre,
+.editor-code textarea {
+  height: clamp(240px, 55vh, 630px);
+  margin: 0;
+  font:
+    14px/24px Consolas,
+    monospace;
+  tab-size: 2;
+}
+.editor-code pre {
+  flex: none;
+  color: var(--sub);
+  text-align: right;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  padding: 12px 7px;
+}
+.editor .editor-code textarea {
+  width: 100%;
+  min-width: 0;
+  white-space: pre;
+  overflow: auto;
+  border: 0;
+  padding: 12px;
+  resize: none;
+  border-radius: 0;
+  outline-offset: -2px;
+}
+.editor-tools,
+.editor-tools label,
+.editor-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-tools {
+  margin-bottom: 12px;
+}
+.editor-tools label {
+  margin: 0;
+}
+.editor-tools input[type="number"] {
+  width: 65px;
+}
+.editor-tabs {
+  display: none;
+  margin-left: auto;
+}
+.editor-tabs button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.editor-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding: 10px;
+}
+.editor [role="alert"] {
+  border-left: 3px solid var(--danger);
+  padding: 8px 12px;
+  background: var(--surface);
+}
+.editor .answer-letter {
+  color: var(--accent);
+  font-weight: 700;
+}
+.editor-config section,
+.editor form > fieldset.panel {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+@media (max-width: 960px) {
+  .editor-columns {
+    display: block;
+  }
+  .editor-tabs {
+    display: flex;
+  }
+  .editor-columns[data-tab="cards"] .editor-source,
+  .editor-columns[data-tab="source"] .editor-cards {
+    display: none;
+  }
+  .editor .editor-source {
+    position: static;
+  }
+  .editor-steps li {
+    font-size: 0.8rem;
+    padding: 6px;
+    gap: 4px;
+  }
+  .editor-tools {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 480px) {
+  .editor-steps li {
+    flex-direction: column;
+    text-align: center;
+  }
+  .editor-tabs button {
+    padding: 6px 8px;
+  }
+}

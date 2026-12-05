@@ -1,0 +1,316 @@
+import { randomInt, randomUUID } from "node:crypto";
+import type { Request, Response } from "express";
+import jwt from "jsonwebtoken";
+import { Attempt, Classroom, Exam } from "../models/index.js";
+import { env } from "../config/env.js";
+import { need, HttpError } from "../utils/http.js";
+import { accessibleExam, examState } from "./catalog.js";
+import { arrangeSections } from "./section-order.js";
+import { fullName, answerInput } from "../validators/domain.js";
+import { z } from "zod";
+import { grade, validAnswer } from "./grading.js";
+type Run = InstanceType<typeof Attempt>;
+function shuffle<T>(values: T[], enabled: boolean) {
+  const arr = [...values];
+  if (enabled)
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  return arr;
+}
+function guest(req: Request) {
+  try {
+    const c = jwt.verify(String(req.cookies.fox_guest), env.JWT_SECRET, {
+      algorithms: ["HS256"],
+      issuer: "foxexam-guest",
+    });
+    return typeof c === "object" ? c.sub : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function forActor(req: Request) {
+  return req.actor ? "user:" + req.actor.id : "guest:" + guest(req);
+}
+export async function start(req: Request, res: Response, id: string) {
+  const e = await accessibleExam(id, req.actor);
+  need(examState(e) === "ongoing", 409, "Đề thi chưa mở hoặc đã kết thúc");
+  need(
+    req.actor
+      ? req.actor.role === "student"
+      : e.examType === "public" && e.settings.allowGuest,
+    403,
+    "Cần tài khoản học sinh phù hợp",
+  );
+  const name = req.actor?.name ?? fullName.parse(req.body?.guestName);
+  let guestId = guest(req);
+  if (!req.actor && !guestId) {
+    guestId = randomUUID();
+    res.cookie(
+      "fox_guest",
+      jwt.sign({}, env.JWT_SECRET, {
+        subject: guestId,
+        issuer: "foxexam-guest",
+        expiresIn: "365d",
+      }),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: env.NODE_ENV === "production",
+        maxAge: 365 * 86400000,
+        path: "/api",
+      },
+    );
+  }
+  const actor = req.actor ? "user:" + req.actor.id : "guest:" + guestId;
+  const last = await Attempt.findOne({ examId: id, actor }).sort({
+    ordinal: -1,
+  });
+  if (last?.status === "active") {
+    if (last.deadline.getTime() > Date.now()) return { _id: last._id };
+    await finish(last);
+  }
+  const ordinal = (last?.ordinal ?? 0) + 1;
+  need(ordinal <= e.settings.attemptLimit, 409, "Đã hết lượt làm bài");
+  const arranged = arrangeSections(
+    e.questions,
+    e.sections ?? [],
+    e.settings.sectionOrder ?? "fixed",
+    e.settings.shuffleQuestions,
+    shuffle,
+  );
+  const questions = arranged.questions.map((q) => {
+    const order = shuffle(
+      q.options.map((_, i) => i),
+      e.settings.shuffleAnswers,
+    );
+    return {
+      accepted:q.accepted, scale:q.scale,
+      text: q.text,
+      type: q.type,
+      points: q.points,
+      explanation: q.explanation,
+      options: order.map((i) => q.options[i]),
+      correct: order.flatMap((v, i) => (q.correct.includes(v) ? [i] : [])),
+    };
+  });
+  const startedAt = new Date();
+  const deadline = new Date(
+    Math.min(+startedAt + e.duration * 60000, e.endAt?.getTime() ?? Infinity),
+  );
+  const r = await Attempt.create({
+    examId: id,
+    teacherId: e.teacherId,
+    classIds: req.actor
+      ? await Classroom.distinct("_id", {
+          _id: { $in: e.classIds },
+          members: req.actor.id,
+        })
+      : [],
+    userId: req.actor?.id ?? null,
+    guestId: req.actor ? null : guestId,
+    actor,
+    name,
+    sections: arranged.sections,
+    title: e.title,
+    ordinal,
+    questions,
+    settings: e.settings,
+    maxScore: e.maxScore,
+    passScore: e.passScore,
+    answers: questions.map(q => q.type==="short"?"":[]),
+    flags: [],
+    startedAt,
+    deadline,
+  });
+  return { _id: r._id };
+}
+export async function finish(run: Run): Promise<Run> {
+  while (run.status === "active") {
+    let correctCount = 0,
+      unansweredCount = 0,
+      earned = 0,
+      total = 0;
+    run.questions.forEach((q, i) => {
+      const a = run.answers[i] ?? [];
+      total += q.points;
+      const g=grade(q,a);
+      if(!g.complete) unansweredCount++;
+      if(g.correct) correctCount++;
+      earned+=g.earned;
+    });
+    const updated = await Attempt.findOneAndUpdate(
+      { _id: run._id, status: "active", revision: run.revision },
+      {
+        $set: {
+          status: "submitted",
+          submittedAt: new Date(Math.min(Date.now(), +run.deadline)),
+          score: Math.round(100*(run.settings.scoring==="direct"?earned:run.maxScore*earned/total))/100,
+          correctCount,
+          unansweredCount,
+          wrongCount: run.questions.length - correctCount - unansweredCount,
+        },
+      },
+      { new: true },
+    );
+    if (updated) return updated;
+    run = need(await Attempt.findById(run._id));
+  }
+  return run;
+}
+export async function expire() {
+  const due = Attempt.find({
+    status: "active",
+    deadline: { $lte: new Date() },
+  }).cursor();
+  for await (const r of due) await finish(r);
+}
+export async function owned(req: Request, id: string, teacher = false) {
+  let r = need(
+    await Attempt.findOne({
+      _id: id,
+      ...(teacher && req.actor?.role === "teacher"
+        ? { teacherId: req.actor.id }
+        : { actor: forActor(req) }),
+    }),
+  );
+  if (r.status === "active" && +r.deadline <= Date.now()) r = await finish(r);
+  return r;
+}
+function sectionView(r: Run) {
+  return {
+    sections: (r.sections ?? []).map((s) => ({
+      title: r.settings.hideSections ? "" : s.title,
+      count: s.count,
+    })),
+    restartNumbers: !!r.settings.restartNumbers,
+  };
+}
+export function view(r: Run) {
+  return {
+    _id: r._id,
+    title: r.title,
+    status: r.status,
+    name: r.name,
+    ...sectionView(r),
+    deadline: r.deadline,
+    reviewIndex:r.reviewIndex??0,
+    feedback:r.settings.mode==="practice" && r.status==="active" && r.checked.includes(r.practiceIndex)?feedback(r.questions[r.practiceIndex],r.answers[r.practiceIndex]):undefined,
+    practice:r.settings.mode==="practice", practiceIndex:r.practiceIndex, checked:r.checked, retryWrong:r.settings.retryWrong,
+    answers: r.answers,
+    flags: r.flags,
+    revision: r.revision,
+    questions: r.questions.map((q) => ({
+      text: q.text,
+      options: q.options,
+      type: q.type,
+      points: q.points,
+    })),
+  };
+}
+export async function save(req: Request, id: string) {
+  const r = await owned(req, id),
+    v = answerInput.parse(req.body);
+  need(r.status === "active", 409, "Lượt thi đã kết thúc");
+  need(
+    v.answers.length === r.questions.length &&
+      v.flags.every((i) => i < r.questions.length) &&
+      r.settings.mode!=="practice" && v.answers.every((a,i)=>validAnswer(r.questions[i],a)),
+    400,
+    "Câu trả lời không hợp lệ",
+  );
+  const updated = await Attempt.findOneAndUpdate(
+    {
+      _id: id,
+      revision: v.revision,
+      status: "active",
+      deadline: { $gt: new Date() },
+    },
+    { $set: { answers: v.answers, flags: v.flags }, $inc: { revision: 1 } },
+    { new: true },
+  );
+  if (!updated) throw new HttpError(409, "Bài làm đã thay đổi hoặc hết giờ");
+  return { revision: updated.revision };
+}
+export async function result(r: Run, teacher: boolean) {
+  need(r.status === "submitted", 409, "Bài làm chưa nộp");
+  return {
+    _id: r._id,
+    title: r.title,
+    examId: r.examId,
+    retryWrong:r.settings.mode==="practice" && r.settings.retryWrong,
+    reviewIndices:r.settings.mode==="practice" && r.settings.retryWrong ? r.questions.flatMap((q,i)=>grade(q,r.answers[i]).correct?[]:[i]):[],
+    canRank: r.settings.mode!=="practice" && (teacher ||
+      !!(
+        r.settings.showScore &&
+        (await Exam.exists({
+          _id: r.examId,
+          "settings.shareRanking": true,
+          "settings.showScore": true,
+        }))
+      )),
+    name: r.name,
+    startedAt: r.startedAt,
+    submittedAt: r.submittedAt,
+    ...(teacher || r.settings.showScore
+      ? {
+          score: r.score,
+          maxScore: r.maxScore,
+          correctCount: r.correctCount,
+          wrongCount: r.wrongCount,
+          unansweredCount: r.unansweredCount,
+        }
+      : {}),
+    ...(teacher || r.settings.allowReview
+      ? {
+          ...sectionView(r),
+          questions: r.questions.map((q, i) => ({
+            text: q.text,
+            options: q.options,
+            type:q.type, answer: r.answers[i],
+            ...(teacher || r.settings.showCorrect
+              ? { correct: q.correct, accepted:q.accepted }
+              : {}),
+            ...(teacher || r.settings.showExplanation
+              ? { explanation: q.explanation }
+              : {}),
+          })),
+        }
+      : {}),
+  };
+}
+function feedback(q:Run["questions"][number],answer:Run["answers"][number]){
+ return {correct:grade(q,answer).correct,key:q.type==="short"?q.accepted:q.type==="boolean"?q.options.map((_,i)=>q.correct.includes(i)?"Đúng":"Sai"):q.correct.map(i=>q.options[i]),explanation:q.explanation};
+}
+export async function practice(req:Request,id:string){
+  const r=await owned(req,id);
+  need(r.settings.mode==="practice",403,"Chỉ áp dụng cho luyện tập");
+  const {index,action,answer}=z.object({index:z.number().int().nonnegative(),action:z.enum(["check","next","skip"]),answer:z.union([z.array(z.number().int().nonnegative()).max(12),z.string().max(160)]).optional()}).strict().parse(req.body);
+  const q=r.questions[index]; need(q,400,"Câu hỏi không tồn tại");
+  const review=r.status==="submitted";
+  if(review){
+    const indices=r.questions.flatMap((q,i)=>grade(q,r.answers[i]).correct?[]:[i]);
+    const cursor=r.reviewIndex??0;
+    need(r.settings.retryWrong && indices[cursor]===index,403,"Không thể ôn câu này");
+    if(action!=="check"){
+      need(await Attempt.findOneAndUpdate({_id:id,status:"submitted",revision:r.revision},{$set:{reviewIndex:(cursor+1)%indices.length},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
+      return {ok:true};
+    }
+  }
+  else need(r.practiceIndex===index,409,"Tiến độ đã thay đổi");
+  const filter={_id:id,revision:r.revision,status:"active",deadline:{$gt:new Date()}};
+  if(action==="check"){
+    need(answer!==undefined && validAnswer(q,answer),400,"Đáp án không hợp lệ");
+    const g=grade(q,answer!);
+    need(g.complete,400,"Hãy trả lời đầy đủ trước khi kiểm tra");
+    if(!review && !r.checked.includes(index)){
+      need(await Attempt.findOneAndUpdate(filter,{$set:{["answers."+index]:answer},$addToSet:{checked:index},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
+    }
+    return feedback(q,answer!);
+  }
+  need(action==="skip" || r.checked.includes(index),409,"Hãy kiểm tra câu trả lời");
+  const next=need(await Attempt.findOneAndUpdate(filter,{$inc:{practiceIndex:1,revision:1}},{new:true}),409,"Tiến độ đã thay đổi");
+  if(next.practiceIndex>=next.questions.length) await finish(next);
+  return {ok:true};
+}

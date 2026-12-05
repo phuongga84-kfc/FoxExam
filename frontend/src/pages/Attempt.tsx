@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
+import { Clock3, UserRound, ClipboardList } from "lucide-react";
+import { api, useData, message, toast } from "../services/api";
+import { Head, Logo, State, Confirm, date } from "../components/ui";
+import { Ranking } from "../components/ExamReports";
+import { questionPosition } from "../components/sections";
+import {PracticeRoom} from "../components/PracticeRoom";
+import type { Answer,Run, Result } from "../types";
+import { QuestionSheet } from "../components/QuestionSheet";
+import "../exam-room.css";
+type Draft = Pick<Run, "answers" | "flags" | "revision">;
+function restore(run: Run): Draft {
+  try {
+    const raw = localStorage.getItem("fox-run-" + run._id);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (
+        d.revision === run.revision &&
+        Array.isArray(d.answers) &&
+        d.answers.length === run.questions.length &&
+        Array.isArray(d.flags)
+      )
+        return d;
+    }
+  } catch {}
+  return { answers: run.answers, flags: run.flags, revision: run.revision };
+}
+export function AttemptPage() {
+  const { id } = useParams(),
+    q = useData<Run>("/attempts/" + id);
+  return q.data ? (
+    q.data.practice?<PracticeRoom key={id} run={q.data}/>:<Room key={id} run={q.data} />
+  ) : (
+    <State loading={q.isLoading} error={q.error} retry={q.refetch} />
+  );
+}
+function Room({ run }: { run: Run }) {
+  const path = "/attempts/" + run._id,
+    key = "fox-run-" + run._id,
+    nav = useNavigate(),
+    [draft, setDraft] = useState(() => restore(run)),
+    ref = useRef(draft),
+    pending = useRef<Promise<void> | null>(null),
+    dirty = useRef(
+      JSON.stringify(draft.answers) !== JSON.stringify(run.answers) ||
+        JSON.stringify(draft.flags) !== JSON.stringify(run.flags),
+    ),
+    candidate = run.name,
+    [status, setStatus] = useState(""),
+    [now, setNow] = useState(Date.now()),
+    [blocked, block] = useState(false),
+    ending = useRef(false);
+  const left = Math.max(0, Math.ceil((Date.parse(run.deadline) - now) / 1000));
+  const flush = useCallback(async () => {
+    if (pending.current) return pending.current;
+    const work = async () => {
+      while (dirty.current) {
+        const sent = ref.current;
+        const { data } = await api.patch(path + "/answers", sent);
+        const next = { ...ref.current, revision: data.revision };
+        dirty.current = sent !== ref.current;
+        ref.current = next;
+        setDraft(next);
+        if (dirty.current) localStorage.setItem(key, JSON.stringify(next));
+        else localStorage.removeItem(key);
+      }
+      setStatus("Đã đồng bộ");
+    };
+    pending.current = work()
+      .catch((e) => {
+        if (axios.isAxiosError(e) && e.response?.status === 409) block(true);
+        setStatus(message(e));
+        throw e;
+      })
+      .finally(() => {
+        pending.current = null;
+      });
+    return pending.current;
+  }, [key, path]);
+  const edit = useCallback(
+    (next: Draft) => {
+      dirty.current = true;
+      ref.current = next;
+      setDraft(next);
+      localStorage.setItem(key, JSON.stringify(next));
+      setStatus("Đang chờ đồng bộ");
+    },
+    [key],
+  );
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (run.status === "submitted") {
+      localStorage.removeItem(key);
+      nav("/result/" + run._id, { replace: true });
+      return;
+    }
+    if (blocked || !left) return;
+    const sync = () => {
+      if (dirty.current) void flush().catch(() => {});
+    };
+    const t = setInterval(sync, 1500);
+    window.addEventListener("online", sync);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("online", sync);
+    };
+  }, [run.status, run._id, key, nav, blocked, left > 0, flush]);
+  const submit = useCallback(
+    async (expired: boolean) => {
+      if (ending.current) return;
+      ending.current = true;
+      try {
+        if (!expired && run.questions.some((q,i)=>q.type==="boolean" && ref.current.answers[i].length!==4) && !window.confirm("Còn câu Đúng/Sai chưa đánh giá đủ bốn ý. Nộp bài ngay?"))return;
+        if (!expired) await flush();
+        await api.post(path + "/submit");
+        localStorage.removeItem(key);
+        nav("/result/" + run._id, { replace: true });
+      } catch (e) {
+        setStatus(message(e));
+        if (!expired) toast(message(e));
+      } finally {
+        ending.current = false;
+      }
+    },
+    [flush, path, key, nav, run._id],
+  );
+  useEffect(() => {
+    if (left || run.status === "submitted") return;
+    void submit(true);
+    const t = setInterval(() => void submit(true), 5000);
+    return () => clearInterval(t);
+  }, [left === 0, submit, run.status]);
+  const answer = useCallback(
+    (n: number, next: Answer) => {
+      const draft=ref.current;
+      edit({
+        ...draft,
+        answers: draft.answers.map((a, j) => (j === n ? next : a)),
+      });
+    },
+    [edit, run.questions],
+  );
+  const flag = useCallback(
+    (n: number) => {
+      const draft = ref.current;
+      edit({
+        ...draft,
+        flags: draft.flags.includes(n)
+          ? draft.flags.filter((x) => x !== n)
+          : [...draft.flags, n],
+      });
+    },
+    [edit],
+  );
+  const clock = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+  return (
+    <main className="exam-room">
+      <header className="exam-toolbar">
+        <div className="exam-toolbar-inner">
+          <Logo />
+          <div className="exam-identity">
+            <UserRound size={16} />
+            {candidate}
+          </div>
+          <div
+            className="exam-clock"
+            data-urgent={left <= 300}
+            aria-label={"Thời gian còn lại " + clock}
+          >
+            <Clock3 size={17} />
+            {clock}
+          </div>
+          <div className="exam-submit">
+            {blocked ? (
+              <button onClick={() => location.reload()}>Tải lại</button>
+            ) : (
+              <Confirm label="Nộp bài" onConfirm={() => submit(false)} />
+            )}
+          </div>
+        </div>
+      </header>
+      <div className="exam-body">
+        <div className="exam-heading">
+          <div className="exam-mark">
+            <ClipboardList size={25} />
+          </div>
+          <div>
+            <small>Phòng thi · {run.questions.length} câu hỏi</small>
+            <h1>{run.title}</h1>
+          </div>
+        </div>
+        <div className="exam-sync" role="status">
+          {status}
+        </div>
+        <QuestionSheet
+          run={run}
+          answers={draft.answers}
+          flags={draft.flags}
+          disabled={!left || blocked}
+          onAnswer={answer}
+          onFlag={flag}
+        />
+      </div>
+    </main>
+  );
+}
+export function ResultPage() {
+  const { id } = useParams(),
+    q = useData<Result>("/attempts/" + id + "/result"),
+    r = q.data;
+  if (!r) return <State loading={q.isLoading} error={q.error} />;
+  return (
+    <main className="room">
+      <Logo />
+      <Head eyebrow="KẾT QUẢ BÀI THI" title={r.title!} />
+      <section className="panel">
+        <h2>
+          {r.score !== undefined
+            ? r.score + " / " + r.maxScore + " điểm"
+            : "Bài làm đã được ghi nhận"}
+        </h2>
+        {r.score !== undefined && (
+          <p>
+            Đúng {r.correctCount} · Sai {r.wrongCount} · Bỏ trống{" "}
+            {r.unansweredCount}
+          </p>
+        )}
+        <p>
+          {r.name} · Nộp lúc {date(r.submittedAt)} ·{" "}
+          {Math.round(
+            (Date.parse(r.submittedAt!) - Date.parse(r.startedAt!)) / 1000,
+          )}{" "}
+          giây
+        </p>
+      </section>
+      {r.retryWrong && !!r.reviewIndices?.length && <Link className="button" to={"/attempt/"+id+"?review=1"}>Luyện lại câu sai ({r.reviewIndices.length})</Link>}
+      {r.canRank && (
+        <details className="panel">
+          <summary>Bảng xếp hạng đề thi</summary>
+          <Ranking id={r.examId} />
+        </details>
+      )}
+      {r.questions?.map((q, i) => (
+        <section className="panel" key={i}>
+          <h2>
+            {questionPosition(r, i).first && (
+              <small>{questionPosition(r, i).heading}</small>
+            )}
+            {questionPosition(r, i).number}. {q.text}
+          </h2>
+          <p>Đã chọn {typeof q.answer==="string"?q.answer:q.answer.map(n=>q.type==="boolean"?q.options[Math.floor(n/2)]+": "+(n%2?"Đúng":"Sai"):q.options[n]).join(", ") || "—"}</p>
+          {q.correct && (
+            <p>Đáp án đúng {q.accepted?.join(" | ") ?? (q.type==="boolean"?q.options.map((v,i)=>v+": "+(q.correct!.includes(i)?"Đúng":"Sai")):q.correct.map(n=>q.options[n])).join(", ")}</p>
+          )}
+          {q.explanation && <p>{q.explanation}</p>}
+        </section>
+      ))}
+      <Link to="/">Về FoxExam</Link>
+    </main>
+  );
+}

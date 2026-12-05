@@ -1,0 +1,22 @@
+{
+  "name": "foxexam",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test -w backend",
+    "test:e2e": "playwright test",
+    "setup": "node scripts/setup.mjs",
+    "mongo:local": "node scripts/local-mongo.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "concurrently": "^9.1.0",
+    "prettier": "^3.10.1"
+  }
+}
