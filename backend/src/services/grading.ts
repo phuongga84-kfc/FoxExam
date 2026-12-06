@@ -1,4 +1,4 @@
-import type {Question} from "../validators/domain.js";
+type Question = {type:"single"|"multiple"|"boolean"|"short"; points:number; options:string[]; correct:number[]; accepted?:string[]; scale?:number[]};
 export type Answer=number[]|string;
 function fraction(s:string):[bigint,bigint]|undefined {
  const parts=s.trim().split(/\s*\/\s*/); if(parts.length>2)return;
@@ -28,4 +28,8 @@ export function grade(q:Question,a:Answer){
  }else if(Array.isArray(a)) correct=a.length===q.correct.length&&q.correct.every(i=>a.includes(i));
  }
  return {complete,correct,earned:q.points*(correct?1:ratio)};
+}
+export function practiceFeedback(q:Question & {explanation:string}, answer:Answer){
+ const key=q.type==="short"?q.accepted??[]:q.type==="boolean"?q.options.map((_,i)=>q.correct.includes(i)?"Đúng":"Sai"):q.correct.map(i=>q.options[i]);
+ return {correct:grade(q,answer).correct,key,explanation:q.explanation};
 }

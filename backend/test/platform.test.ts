@@ -446,7 +446,7 @@ test("mixed answers, private keys, trash and restore with original history",asyn
  await request(app).post(path+"/publish").auth(teacher,{type:"bearer"}).expect(200);
  const g=request.agent(app), run="/api/attempts/"+(await g.post(path+"/start").send({guestName:"Thí sinh"}).expect(200)).body._id;
  const view=(await g.get(run).expect(200)).body;
- assert.ok(view.questions.every((q:Record<string,unknown>)=>!("accepted" in q)&&!("correct" in q)&&!("explanation" in q)));
+ assert.ok(view.questions.every((q:Record<string,unknown>)=>!("grading" in q)&&!("accepted" in q)&&!("correct" in q)&&!("explanation" in q)));
  await g.post(run+"/practice").send({action:"check",index:0,answer:"0,5"}).expect(403);
  await request(app).delete(path).auth(other,{type:"bearer"}).expect(404);
  await request(app).delete(path).auth(teacher,{type:"bearer"}).expect(200);

@@ -8,7 +8,7 @@ import { accessibleExam, examState } from "./catalog.js";
 import { arrangeSections } from "./section-order.js";
 import { fullName, answerInput } from "../validators/domain.js";
 import { z } from "zod";
-import { grade, validAnswer } from "./grading.js";
+import { grade, validAnswer, practiceFeedback as feedback } from "./grading.js";
 type Run = InstanceType<typeof Attempt>;
 function shuffle<T>(values: T[], enabled: boolean) {
   const arr = [...values];
@@ -195,6 +195,7 @@ export function view(r: Run) {
     name: r.name,
     ...sectionView(r),
     deadline: r.deadline,
+    ...(r.settings.mode==="practice" && r.status==="submitted" && r.settings.retryWrong ? {reviewIndices:r.questions.flatMap((q,i)=>grade(q,r.answers[i]).correct?[]:[i])}:{}),
     reviewIndex:r.reviewIndex??0,
     feedback:r.settings.mode==="practice" && r.status==="active" && r.checked.includes(r.practiceIndex)?feedback(r.questions[r.practiceIndex],r.answers[r.practiceIndex]):undefined,
     practice:r.settings.mode==="practice", practiceIndex:r.practiceIndex, checked:r.checked, retryWrong:r.settings.retryWrong,
@@ -206,6 +207,7 @@ export function view(r: Run) {
       options: q.options,
       type: q.type,
       points: q.points,
+      ...(r.settings.mode==="practice" && (r.status==="active" || r.settings.retryWrong) ? {grading:{correct:q.correct,accepted:q.accepted,scale:q.scale,explanation:q.explanation}}:{}),
     })),
   };
 }
@@ -279,9 +281,6 @@ export async function result(r: Run, teacher: boolean) {
         }
       : {}),
   };
-}
-function feedback(q:Run["questions"][number],answer:Run["answers"][number]){
- return {correct:grade(q,answer).correct,key:q.type==="short"?q.accepted:q.type==="boolean"?q.options.map((_,i)=>q.correct.includes(i)?"Đúng":"Sai"):q.correct.map(i=>q.options[i]),explanation:q.explanation};
 }
 export async function practice(req:Request,id:string){
   const r=await owned(req,id);

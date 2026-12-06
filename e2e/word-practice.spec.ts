@@ -34,10 +34,26 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  try{
  const g=await ctx.newPage();await g.goto(join!);
  await g.getByLabel("Tên hiển thị").fill("An Nguyễn");await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
+ let release!:()=>void;
+ const held=new Promise<void>(resolve=>{release=resolve});
+ let checks=0;
+ await g.route("**/practice",async route=>{
+   if(route.request().postDataJSON().action==="check" && ++checks===1){
+     await held;
+     await route.abort();
+     return;
+   }
+   await route.continue();
+ });
  await g.getByRole("radio",{name:"Ba",exact:true}).check();await g.getByRole("button",{name:"Kiểm tra",exact:true}).click();
  await expect(g.getByRole("heading",{name:"Chưa chính xác"})).toBeVisible();
  await g.getByRole("button",{name:"Thử lại"}).click();await g.getByRole("radio",{name:"Hai",exact:true}).check();
  await g.getByRole("button",{name:"Kiểm tra",exact:true}).click();await g.getByRole("button",{name:"Câu tiếp theo"}).click();
+ await expect(g.getByRole("heading",{name:"Chính xác!"})).toBeVisible();
+ expect(checks).toBe(1);
+ release();
+ await expect(g.getByRole("alert")).toBeVisible();
+ await g.getByRole("button",{name:"Câu tiếp theo"}).click();
  await expect(g.getByRole("heading",{name:"Đúng hay sai?"})).toBeVisible();
  await g.reload();await expect(g.getByRole("heading",{name:"Đúng hay sai?"})).toBeVisible();
  await expect(g.getByRole("button",{name:"Kiểm tra",exact:true})).toBeDisabled();
@@ -49,6 +65,9 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(g.getByRole("heading",{name:"1.5 / 1.75 điểm"})).toBeVisible();
  await g.getByRole("link",{name:/Luyện lại câu sai/}).click();await g.getByRole("radio",{name:"Hai",exact:true}).check();
  await g.getByRole("button",{name:"Kiểm tra",exact:true}).click();await g.getByRole("button",{name:"Hoàn thành"}).click();
+ await expect(g.getByRole("heading",{name:"1.5 / 1.75 điểm"})).toBeVisible();
+ await g.getByRole("link",{name:/Luyện lại câu sai/}).click();
+ await g.getByRole("button",{name:"Bỏ qua"}).click();
  await expect(g.getByRole("heading",{name:"1.5 / 1.75 điểm"})).toBeVisible();
  await page.getByRole("button",{name:"Thùng rác"}).click();
  await page.getByRole("button",{name:"Khôi phục"}).click();
