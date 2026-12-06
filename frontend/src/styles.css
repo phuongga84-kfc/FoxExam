@@ -453,6 +453,28 @@ form > .button {
   display: block;
   padding: 0.4rem;
 }
+.account-actions {
+  width: 11rem;
+  padding: 0.35rem;
+}
+.account-actions a,
+.account-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.6rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+.account-actions > :hover,
+.account-actions > :focus-visible {
+  background: var(--soft);
+}
 .right {
   left: auto;
   right: 0;
@@ -784,5 +806,27 @@ button.danger {
     background: var(--bg);
     border-radius: 8px;
     margin: 0.6rem 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a.button, a.primary, .side nav a, .popover a, .exam-option) {
+    transition: scale 150ms ease-out, background-color 150ms ease-out,
+      border-color 150ms ease-out, color 150ms ease-out;
+  }
+
+  :where(button:enabled, a.button, a.primary, .side nav a, .popover a,
+    .exam-option:not(:has(input:disabled))):active {
+    scale: 0.97;
+    transition-duration: 75ms;
+  }
+
+  .popover, .modal, .toast {
+    animation: fox-surface-in 160ms ease-out;
+  }
+
+  @keyframes fox-surface-in {
+    from { opacity: 0; translate: 0 4px; }
+    to { opacity: 1; translate: 0 0; }
   }
 }

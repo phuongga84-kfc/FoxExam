@@ -2,7 +2,6 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { randomBytes, createHash } from "node:crypto";
 import type { Request, Response } from "express";
-import nodemailer from "nodemailer";
 import { env } from "../config/env.js";
 import { User, Session } from "../models/index.js";
 import { need, HttpError } from "../utils/http.js";
@@ -86,31 +85,4 @@ export async function logout(req: Request, res: Response) {
   );
   res.clearCookie("fox_refresh", cookie);
   return { ok: true };
-}
-export async function emailChange(u: InstanceType<typeof User>, email: string) {
-  if (!env.SMTP_URL || !env.MAIL_FROM)
-    throw new HttpError(503, "Quản trị viên cần cấu hình dịch vụ gửi email");
-  if (await User.exists({ email }))
-    throw new HttpError(409, "Email đã được sử dụng");
-  const secret = token();
-  await User.updateOne(
-    { _id: u._id },
-    {
-      pendingEmail: email,
-      verifyHash: digest(secret),
-      verifyExpires: new Date(Date.now() + 1800000),
-    },
-  );
-  await nodemailer
-    .createTransport(env.SMTP_URL)
-    .sendMail({
-      from: env.MAIL_FROM,
-      to: email,
-      subject: "FoxExam · Xác minh email mới",
-      text:
-        "Xác nhận địa chỉ email của bạn trong 30 phút: " +
-        env.WEB_ORIGIN +
-        "/verify-email#" +
-        secret,
-    });
 }

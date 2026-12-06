@@ -27,6 +27,8 @@ test("server authenticates with separate credentials and writes to MONGODB_DATAB
         env: {
           ...process.env,
           NODE_ENV: "test",
+          SMTP_URL: "",
+          MAIL_FROM: "",
           PORT: String(address.port),
           WEB_ORIGIN: origin,
           JWT_SECRET: randomBytes(40).toString("hex"),

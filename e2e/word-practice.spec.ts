@@ -24,7 +24,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByLabel("Ai được phép làm?").selectOption("public");
  await page.getByRole("button",{name:"Áp dụng preset THPT"}).click();
  await page.getByLabel("Điểm đạt").fill("0");
- await page.getByLabel("Chế độ",{exact:true}).selectOption("practice");
+ await page.getByRole("combobox",{name:"Chế độ",exact:true}).selectOption("practice");
  await page.getByLabel("Luyện lại câu sai hoặc bỏ qua").check();
  await page.getByRole("button",{name:"Lưu bản nháp"}).click();
  await page.getByRole("button",{name:"Xuất bản"}).click();
@@ -38,6 +38,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(g.getByRole("heading",{name:"Chưa chính xác"})).toBeVisible();
  await g.getByRole("button",{name:"Thử lại"}).click();await g.getByRole("radio",{name:"Hai",exact:true}).check();
  await g.getByRole("button",{name:"Kiểm tra",exact:true}).click();await g.getByRole("button",{name:"Câu tiếp theo"}).click();
+ await expect(g.getByRole("heading",{name:"Đúng hay sai?"})).toBeVisible();
  await g.reload();await expect(g.getByRole("heading",{name:"Đúng hay sai?"})).toBeVisible();
  await expect(g.getByRole("button",{name:"Kiểm tra",exact:true})).toBeDisabled();
  for(const [i,v] of ["Đúng","Sai","Đúng","Sai"].entries())await g.locator(".truth-row").nth(i).getByRole("button",{name:v,exact:true}).click();
@@ -53,5 +54,19 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByRole("button",{name:"Khôi phục"}).click();
  await page.getByRole("button",{name:"Thư viện gốc"}).click();
  await expect(page.getByRole("row").filter({hasText:"Số học"})).toContainText("Bản nháp");
+ await page.getByRole("link",{name:"Số học",exact:true}).click();
+ await page.getByRole("link",{name:"Chỉnh sửa"}).click();
+ for(let i=0;i<2;i++)await page.getByRole("button",{name:"Tiếp tục"}).click();
+ await page.getByRole("combobox",{name:"Chế độ",exact:true}).selectOption("test");
+ await page.getByLabel("Số lần làm bài").fill("2");
+ await page.getByRole("button",{name:"Lưu thay đổi"}).click();
+ await page.getByRole("button",{name:"Xuất bản"}).click();await page.getByRole("button",{name:"Xác nhận"}).click();
+ await g.goto(join!);await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
+ await g.getByRole("radio",{name:"Hai",exact:true}).check();
+ for(const [i,v] of ["Đúng","Sai","Đúng","Sai"].entries())await g.locator(".truth-row").nth(i).getByRole("button",{name:v,exact:true}).click();
+ await g.getByLabel("Trả lời ngắn").fill("1/2");await expect(g.getByText("Đã đồng bộ")).toBeVisible();
+ await g.reload();await expect(g.getByLabel("Trả lời ngắn")).toHaveValue("1/2");
+ await g.getByRole("button",{name:"Nộp bài"}).click();await g.getByRole("button",{name:"Xác nhận"}).click();
+ await expect(g.getByRole("heading",{name:"1.75 / 1.75 điểm"})).toBeVisible();
  }finally{await ctx.close()}
 });

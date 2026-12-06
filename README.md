@@ -4,7 +4,7 @@ Nền tảng thi trực tuyến tiếng Việt của FoxLabs. Giáo viên tổ c
 
 ## Chạy trên máy phát triển
 
-Dùng Node.js 24 LTS hoặc mới hơn và npm. Tại thư mục FoxExam, chạy `npm.cmd ci` rồi `npm.cmd run setup`. Điền thông tin Atlas trong `backend/.env`.
+Dùng Node.js 24 LTS hoặc mới hơn và npm. Tại thư mục FoxExam, chạy `npm.cmd ci` rồi `npm.cmd run setup`. Điền thông tin Atlas trong `backend/.env.development`. Nếu đã có `backend/.env`, lệnh setup dùng cấu hình đó để khởi tạo file dev và giữ các file môi trường đã tồn tại.
 
 ```dotenv
 MONGODB_URI=mongodb+srv://<hostname-cluster>/?retryWrites=true&w=majority
@@ -15,9 +15,9 @@ MONGODB_DATABASE=foxexam
 
 Lấy hostname và các tùy chọn kết nối từ Atlas → Connect → Drivers. Với cấu hình bốn biến, bỏ phần thông tin đăng nhập và dấu @ trước hostname trong URI. Điền tên và mật khẩu của **database user** vào hai biến riêng. Dùng mật khẩu gốc, chưa percent-encode. Với mật khẩu chứa dấu # hoặc $, đặt giá trị trong nháy đơn trong file .env. Cấp quyền readWrite trên foxexam và thêm IP đi ra của máy chạy backend vào danh sách truy cập mạng của Atlas.
 
-Chạy `npm.cmd run dev` và mở **http://localhost:5173**. Khởi động lại backend sau khi đổi .env. Để phát triển offline, có thể đặt MONGODB_URI=mongodb://127.0.0.1:27017, để trống username/password và chạy `npm.cmd run mongo:local` trước. Các bài kiểm thử vẫn dùng MongoDB tạm riêng.
+Chạy `npm.cmd run dev` và mở **http://localhost:5173**. Vite đọc `frontend/.env.development` để chuyển tiếp `/api` tới `DEV_API_PROXY`. Khởi động lại dev server sau khi đổi cấu hình. Để phát triển offline, có thể đặt MONGODB_URI=mongodb://127.0.0.1:27017, để trống username/password và chạy `npm.cmd run mongo:local` trước. Các bài kiểm thử vẫn dùng MongoDB tạm riêng.
 
-Setup tạo khóa JWT ngẫu nhiên và giữ cấu hình hiện có. API mặc định tại cổng 4000. Vite proxy /api đến API. Chỉ đặt VITE_API_URL khi thay đổi địa chỉ API. WEB_ORIGIN phải trùng chính xác origin trình duyệt. SMTP_URL và MAIL_FROM dùng để gửi liên kết xác minh email mới. Liên kết có hiệu lực 30 phút.
+Setup tạo khóa JWT ngẫu nhiên và giữ cấu hình hiện có. API mặc định tại cổng 4000. Vite proxy /api đến API. Chỉ đặt VITE_API_URL khi thay đổi địa chỉ API. WEB_ORIGIN phải trùng chính xác origin trình duyệt. SMTP_URL và MAIL_FROM dùng để gửi mã 6 chữ số và liên kết xác minh khi đăng ký, đổi email hoặc quên mật khẩu. Mã và liên kết có hiệu lực 30 phút, chỉ dùng một lần, và gửi lại sau ít nhất 60 giây. Tài khoản chưa xác minh vẫn đăng nhập và làm việc bình thường. Việc sửa hồ sơ và đổi mật khẩu trong phần Tài khoản yêu cầu email đã xác minh. Khôi phục mật khẩu xác minh quyền sở hữu email và thu hồi các phiên đăng nhập cũ.
 
 ## Kiến trúc và dữ liệu
 
@@ -56,7 +56,7 @@ Tiền tố chung /api. Danh sách nhận page và limit (1–100), trả items 
 | Nhóm | Endpoint |
 | --- | --- |
 | Auth | POST /auth/register, /auth/login, /auth/refresh, /auth/logout. GET /auth/me. |
-| Tài khoản | GET hoặc PATCH /users/profile. PATCH /users/change-password. POST /users/verify-email. |
+| Tài khoản | GET hoặc PATCH /users/profile. PATCH /users/change-password. POST /users/verify-email, /users/resend-verification và /users/confirm-email-change. Khôi phục mật khẩu qua POST /auth/forgot-password và /auth/reset-password. |
 | Lớp | GET hoặc POST /classes. GET, PATCH hoặc DELETE /classes/:id. POST /classes/join, /classes/:id/leave, /classes/:id/rotate-code. GET /classes/:id/members. DELETE /classes/:id/members/:userId. |
 | Đề | GET hoặc POST /exams. GET, PATCH hoặc DELETE /exams/:id. GET /exams/code/:code. POST /exams/:id/copy, /publish, /archive, /start (các hậu tố sau cùng đều thuộc /exams/:id). |
 | Lượt thi | GET /attempts/:id. PATCH /attempts/:id/answers. POST /attempts/:id/submit. GET /attempts/:id/result. |
@@ -78,9 +78,11 @@ Kiểm thử tích hợp khởi động MongoDB thật, tạo tài khoản riên
 
 ## Triển khai
 
-Dockerfile có hai target api và web. Nginx phục vụ SPA, xử lý deep link và reverse proxy /api đến Express. Compose kết nối MongoDB Atlas qua backend/.env và chỉ bind cổng web vào loopback 8080.
+`npm run build` dùng `frontend/.env.production`. Đổi `VITE_API_URL` trước khi build nếu API dùng địa chỉ riêng. Backend đọc `backend/.env.production` khi chạy `npm run start -w backend`. Các biến trong file frontend có tiền tố `VITE_` sẽ xuất hiện trong bản web.
 
-1. Tạo backend/.env từ backend/.env.example. Đặt JWT_SECRET ngẫu nhiên riêng, WEB_ORIGIN thành URL HTTPS công khai và cấu hình SMTP thật.
+Dockerfile có hai target api và web. Nginx phục vụ SPA, xử lý deep link và reverse proxy /api đến Express. Compose kết nối MongoDB Atlas qua backend/.env.production và chỉ bind cổng web vào loopback 8080.
+
+1. Chạy `npm run setup` để tạo `backend/.env.production` rồi điền cấu hình Atlas. Với cấu hình triển khai cũ, có thể trỏ `FOXEXAM_API_ENV_FILE` tới file env đang dùng cho Compose. Đặt JWT_SECRET ngẫu nhiên riêng, WEB_ORIGIN thành URL HTTPS công khai và cấu hình SMTP thật.
 2. Điền bốn biến MongoDB Atlas như phần cấu hình phát triển, sử dụng database user của môi trường triển khai và IP đi ra của máy chủ.
 3. Chạy `docker compose up -d --build`. Đặt reverse proxy HTTPS phía trước 127.0.0.1:8080. Cấu hình sao lưu trong Atlas.
 4. Kiểm tra /api/health, đăng nhập và gửi email xác minh trên tên miền thực. Mỗi replica hiện có bộ đếm rate limit trong bộ nhớ riêng. Khi triển khai nhiều replica, dùng kho rate limit chung hoặc giới hạn bổ sung ở reverse proxy.
@@ -132,6 +134,8 @@ Câu 3. Một nửa bằng bao nhiêu?
 Đáp án: 1/2 | một nửa
 Lời giải: Chia một cho hai.
 ```
+
+FoxExam cũng nhập được đề chia phần bằng `PHẦN I:` hoặc `PHẦN II.`, các lựa chọn đặt chung hàng có tab, và các ý Đúng/Sai đánh dấu `*a)` cho ý đúng. Hệ thống giữ các đoạn tư liệu và báo nếu số câu thực tế lệch lời hướng dẫn. Tải lên [đề ôn tập Lịch sử mẫu](examples/FoxExam-on-tap-lich-su.docx) để thử.
 
 Trong **Cấu hình đề → Chia điểm**, chọn cộng điểm trực tiếp hoặc áp dụng preset THPT. Preset đặt câu lựa chọn 0,25 điểm, Đúng/Sai 1 điểm và trả lời ngắn 0,5 điểm. Đề có số câu ngắn khác 6 vẫn lưu được. Giáo viên chỉnh điểm theo phần, từng câu và tỷ lệ theo số ý đúng. Đề dùng trọng số tiếp tục quy đổi về thang điểm đã đặt.
 

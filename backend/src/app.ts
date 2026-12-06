@@ -36,18 +36,16 @@ const errors: ErrorRequestHandler = (e, _req, res, next) => {
   }
   const status =
     e instanceof ZodError ? 400 : e.code === 11000 ? 409 : (e.status ?? 500);
-  res
-    .status(status)
-    .json({
-      message:
-        e instanceof ZodError
-          ? "Dữ liệu chưa hợp lệ: " +
-            e.issues.map((i) => i.path.join(".") + " " + i.message).join(", ")
-          : e.code === 11000
-            ? "Dữ liệu đã tồn tại"
-            : status >= 500
-              ? "Dịch vụ tạm thời không khả dụng"
-              : e.message,
-    });
+  res.status(status).json({
+    message:
+      e instanceof ZodError
+        ? "Dữ liệu chưa hợp lệ: " +
+          e.issues.map((i) => i.path.join(".") + " " + i.message).join(", ")
+        : e.code === 11000
+          ? "Dữ liệu đã tồn tại"
+          : status >= 500
+            ? "Dịch vụ tạm thời không khả dụng"
+            : e.message,
+  });
 };
 app.use(errors);

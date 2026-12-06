@@ -33,7 +33,7 @@ export function Landing() {
       <main>
         <section className="hero">
           <div>
-            <small>FOXLABS / GIÁO DỤC</small>
+            <small>FoxLabs / GIÁO DỤC</small>
             <h1>
               Không gian thi
               <br />
@@ -242,8 +242,8 @@ export function Auth({ registering = false }: { registering?: boolean }) {
         onSubmit={f.handleSubmit(async (v) => {
           try {
             if (registering) {
-              await api.post("/auth/register", v);
-              toast("Tạo tài khoản thành công");
+              const { data } = await api.post("/auth/register", v);
+              toast(data.verificationSent ? "Đã tạo tài khoản. Kiểm tra email để xác minh." : "Đã tạo tài khoản. Bạn có thể gửi lại thư xác minh trong Tài khoản.");
             }
             const { data } = await api.post("/auth/login", {
               email: v.email,
@@ -302,6 +302,7 @@ export function Auth({ registering = false }: { registering?: boolean }) {
           </p>
         ))}
         {error && <p role="alert">{error}</p>}
+        {!registering && <Link className="forgot-link" to="/forgot-password">Quên mật khẩu?</Link>}
         <button className="primary" disabled={f.formState.isSubmitting}>
           {registering ? "Đăng ký" : "Đăng nhập"}
         </button>

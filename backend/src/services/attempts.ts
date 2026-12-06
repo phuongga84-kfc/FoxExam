@@ -175,7 +175,7 @@ export async function owned(req: Request, id: string, teacher = false) {
         : { actor: forActor(req) }),
     }),
   );
-  if (r.status === "active" && +r.deadline <= Date.now()) r = await finish(r);
+  if (r.status === "active" && (+r.deadline <= Date.now() || (r.settings.mode==="practice" && r.practiceIndex>=r.questions.length))) r = await finish(r);
   return r;
 }
 function sectionView(r: Run) {

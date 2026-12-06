@@ -27,7 +27,8 @@ const Editor = lazy(() =>
   import("./pages/Editor").then((m) => ({ default: m.Editor })),
 );
 import { AttemptPage, ResultPage } from "./pages/Attempt";
-import { Results, Account, Verify } from "./pages/Account";
+import { Results } from "./pages/Account";
+import { Account, Verify, ForgotPassword } from "./pages/Profile";
 import "./styles.css";
 document.documentElement.classList.toggle(
   "dark",
@@ -45,6 +46,7 @@ const router = createBrowserRouter(
       <Route path="/login" element={<Auth key="login" />} />
       <Route path="/register" element={<Auth key="register" registering />} />
       <Route path="/verify-email" element={<Verify />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/join/:code?" element={<Join />} />
       <Route path="/attempt/:id" element={<AttemptPage />} />
       <Route path="/result/:id" element={<ResultPage />} />

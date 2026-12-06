@@ -2,6 +2,7 @@ export type User = {
   id: string;
   fullName: string;
   email: string;
+  emailVerified: boolean;
   role: "teacher" | "student";
   createdAt: string;
   status: string;

@@ -4,6 +4,10 @@ import type { ExamInput, Question, Section } from "../validators/domain.js";
 const key = { type: String, default: () => randomUUID() };
 export const newCode = () => randomBytes(5).toString("hex").toUpperCase();
 const text = { type: String, required: true } as const;
+const emailChallenge = new Schema({
+  email: String, tokenHash: String, codeHash: String, expiresAt: Date,
+  sentAt: Date, attempts: Number, version: Number,
+}, { _id: false });
 export const User = model(
   "User",
   new Schema(
@@ -16,6 +20,9 @@ export const User = model(
       status: { type: String, default: "active" },
       avatar: String,
       emailVerified: { type: Boolean, default: false },
+      emailConfirmation: { type: emailChallenge, select: false },
+      emailReplacement: { type: emailChallenge, select: false },
+      passwordRecovery: { type: emailChallenge, select: false },
       pendingEmail: String,
       verifyHash: { type: String, select: false, index: true, sparse: true },
       verifyExpires: Date,
@@ -24,6 +31,9 @@ export const User = model(
     { timestamps: true },
   ),
 );
+for (const field of ["emailConfirmation", "emailReplacement", "passwordRecovery"]) {
+  User.schema.index({ [field + ".tokenHash"]: 1 }, { sparse: true });
+}
 export const Session = model(
   "Session",
   new Schema(

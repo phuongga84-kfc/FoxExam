@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -35,6 +35,26 @@ export function Shell() {
     [mobile, setMobile] = useState(false),
     [search, setSearch] = useState(""),
     [alerts, setAlerts] = useState(false);
+  const [accountMenu, setAccountMenu] = useState<"hover" | "click" | null>(null);
+  const accountRoot = useRef<HTMLDivElement>(null);
+  const avatar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!accountMenu) return;
+    function dismissOutside(event: PointerEvent) {
+      if (!accountRoot.current?.contains(event.target as Node)) setAccountMenu(null);
+    }
+    function dismissEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (accountRoot.current?.contains(document.activeElement)) avatar.current?.focus();
+      setAccountMenu(null);
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissEscape);
+    };
+  }, [accountMenu]);
   const q = useData<Stats>("/statistics/" + user?.role, !!user && alerts);
   if (!ready) return <State loading />;
   if (!user) return <Navigate to="/login" replace />;
@@ -69,19 +89,7 @@ export function Shell() {
           ))}
         </nav>
         <footer>
-          <small>FOX LABS</small>
-          <button
-            onClick={() =>
-              task(async () => {
-                await api.post("/auth/logout");
-                reset();
-                nav("/");
-              }, "Đã đăng xuất")
-            }
-          >
-            <LogOut size={16} />
-            Đăng xuất
-          </button>
+          <small>FoxLabs</small>
         </footer>
       </aside>
       <div className="workspace">
@@ -152,13 +160,54 @@ export function Shell() {
                 </div>
               )}
             </div>
-            <Link
-              to="/app/account"
-              aria-label="Hồ sơ cá nhân"
-              className="avatar"
+            <div
+              ref={accountRoot}
+              className="relative"
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") {
+                  setAlerts(false);
+                  setAccountMenu(current => current ?? "hover");
+                }
+              }}
+              onPointerLeave={() => {
+                if (!accountRoot.current?.contains(document.activeElement))
+                  setAccountMenu(current => current === "hover" ? null : current);
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setAccountMenu(null);
+              }}
             >
-              {user.fullName.split(" ").at(-1)?.charAt(0)}
-            </Link>
+              <button
+                ref={avatar}
+                className="avatar"
+                aria-label="Menu tài khoản"
+                aria-expanded={!!accountMenu}
+                aria-controls={accountMenu ? "account-actions" : undefined}
+                onClick={() => {
+                  setAlerts(false);
+                  setAccountMenu(current => current === "click" ? null : "click");
+                }}
+              >
+                {user.fullName.split(" ").at(-1)?.charAt(0)}
+              </button>
+              {accountMenu && (
+                <div id="account-actions" className="popover right account-actions">
+                  <Link to="/app/account" onClick={() => setAccountMenu(null)}>
+                    <Settings size={16} /> Cài đặt
+                  </Link>
+                  <button onClick={() => {
+                    setAccountMenu(null);
+                    task(async () => {
+                      await api.post("/auth/logout");
+                      reset();
+                      nav("/");
+                    }, "Đã đăng xuất");
+                  }}>
+                    <LogOut size={16} /> Đăng xuất
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         <main className="content">

@@ -7,6 +7,8 @@ Object.assign(process.env, {
   MONGODB_URI: db.getUri(),
   WEB_ORIGIN: "http://127.0.0.1:5191",
   NODE_ENV: "test",
+  SMTP_URL: "",
+  MAIL_FROM: "",
 });
 const { app } = await import("../src/app.js");
 await mongoose.connect(db.getUri());

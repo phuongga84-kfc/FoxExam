@@ -8,3 +8,7 @@ coverage/
 .local/
 test-results/
 playwright-report/
+
+!frontend/.env.development
+!frontend/.env.production
+!backend/.env.production.example

@@ -8,6 +8,8 @@ import type { Express } from "express";
 let db: MongoMemoryServer, app: Express;
 before(async () => {
   db = await MongoMemoryServer.create();
+  process.env.SMTP_URL = "";
+  process.env.MAIL_FROM = "";
   process.env.MONGODB_URI = db.getUri();
   process.env.JWT_SECRET = randomBytes(40).toString("hex");
   process.env.WEB_ORIGIN = "http://localhost:5173";
@@ -458,4 +460,59 @@ test("mixed answers, private keys, trash and restore with original history",asyn
  const restored=(await request(app).post(path+"/restore").auth(teacher,{type:"bearer"}).expect(200)).body;
  assert.equal(restored.status,"draft");assert.equal(restored.folderId,null);
  assert.equal((await g.get(run+"/result").expect(200)).body.score,1);
+});
+
+test("registration email, profile lock, one-time codes, links and password recovery", async (t) => {
+  const { env } = await import("../src/config/env.js");
+  const { User } = await import("../src/models/index.js");
+  const { default: nodemailer } = await import("nodemailer");
+  const outbox: { to:string; text:string }[] = [];
+  const original = { SMTP_URL: env.SMTP_URL, MAIL_FROM: env.MAIL_FROM };
+  env.SMTP_URL = "smtps://test:fixture@localhost:465";
+  env.MAIL_FROM = "FoxExam <test@example.test>";
+  const mail = t.mock.method(nodemailer,"createTransport", () => ({
+    async sendMail(msg:{to:string;text:string}) { outbox.push(msg); },
+  }));
+  t.after(() => { Object.assign(env,original); mail.mock.restore(); });
+  const email = "confirmation@example.org", nextEmail = "changed@example.org";
+  const password = "fixture-password-1", nextPassword = "fixture-password-2";
+  const auth = (p:string, address=email, secret=password) => request(app).post(p).send({email:address,password:secret});
+  const register = await request(app).post("/api/auth/register").send({email,password,confirmPassword:password,fullName:"Xác minh mail",role:"student"}).expect(201);
+  assert.equal(register.body.verificationSent,true);
+  assert.equal(outbox[0].to,email);
+  function proof(i:number) {
+    return {code:outbox[i].text.match(/Mã xác thực: ([0-9]{6})/)![1], link:new URL(outbox[i].text.match(/https?:\/\/[^\s]+/)![0])};
+  }
+  const access=(await auth("/api/auth/login").expect(200)).body.accessToken;
+  await request(app).get("/api/auth/me").auth(access,{type:"bearer"}).expect(200);
+  await request(app).patch("/api/users/profile").auth(access,{type:"bearer"}).send({fullName:"Bị khóa"}).expect(403);
+  await request(app).patch("/api/users/change-password").auth(access,{type:"bearer"}).send({currentPassword:password,password:nextPassword}).expect(403);
+  await request(app).post("/api/users/resend-verification").auth(access,{type:"bearer"}).expect(429);
+  const first=proof(0), wrong=first.code==="000000"?"000001":"000000";
+  for(let i=0;i<5;i++) await request(app).post("/api/users/verify-email").send({email,code:wrong,purpose:"verify"}).expect(400);
+  await request(app).post("/api/users/verify-email").send({email,code:first.code,purpose:"verify"}).expect(400);
+  await User.updateOne({email},{$set:{"emailConfirmation.sentAt":new Date(0)}});
+  await request(app).post("/api/users/resend-verification").auth(access,{type:"bearer"}).expect(200);
+  await request(app).post("/api/users/verify-email").send({token:first.link.hash.slice(1),purpose:"verify"}).expect(400);
+  const confirmed=proof(1);
+  await request(app).post("/api/users/verify-email").send({email,code:confirmed.code,purpose:"verify"}).expect(200);
+  await request(app).post("/api/users/verify-email").send({token:confirmed.link.hash.slice(1),purpose:"verify"}).expect(400);
+  const prof=await request(app).patch("/api/users/profile").auth(access,{type:"bearer"}).send({fullName:"Cập nhật được",email:nextEmail}).expect(200);
+  assert.equal(prof.body.email,email);
+  assert.equal(outbox[2].to,nextEmail);
+  const change=proof(2);
+  await request(app).post("/api/users/verify-email").send({token:change.link.hash.slice(1),purpose:"change"}).expect(200);
+  await request(app).get("/api/auth/me").auth(access,{type:"bearer"}).expect(401);
+  async function requestRecovery(address:string) {
+    return (await request(app).post("/api/auth/forgot-password").send({email:address}).expect(200)).body;
+  }
+  assert.deepEqual(await requestRecovery("unknown@example.org"),await requestRecovery(nextEmail));
+  for(let i=0;i<40&&outbox.length<4;i++)await new Promise(resolve=>setTimeout(resolve,25));
+  const recovery=proof(3);
+  const accessBeforeReset=(await auth("/api/auth/login",nextEmail).expect(200)).body.accessToken;
+  await request(app).post("/api/auth/reset-password").send({email:nextEmail,code:recovery.code,password:nextPassword}).expect(200);
+  await request(app).post("/api/auth/reset-password").send({token:recovery.link.hash.slice(1),password}).expect(400);
+  await request(app).get("/api/auth/me").auth(accessBeforeReset,{type:"bearer"}).expect(401);
+  await auth("/api/auth/login",nextEmail).expect(401);
+  await auth("/api/auth/login",nextEmail,nextPassword).expect(200);
 });

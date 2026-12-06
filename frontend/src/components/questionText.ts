@@ -12,7 +12,10 @@ export function formatQuestions(questions: Question[]): string {
           ? ["Loại: nhiều"]
           : []),
         ...(q.scale ? ["Tỷ lệ điểm: "+q.scale.join("; ")] : []),
-        ...(q.type==="short"?["Đáp án: "+(q.accepted??[]).join(" | ")]:q.type==="boolean"?q.options.map((v,n)=>letter(n).toLowerCase()+") "+indent(v)+" ["+(q.correct.includes(n)?"Đúng":"Sai")+"]"):q.options.map(
+        ...(q.type==="short"?["Đáp án: "+(q.accepted??[]).join(" | ")]:q.type==="boolean"?q.options.map((v,n)=>{
+          const [first, ...rest] = v.split("\n");
+          return [letter(n).toLowerCase()+") "+first+" ["+(q.correct.includes(n)?"Đúng":"Sai")+"]", ...rest.map(line => "| " + line)].join("\n");
+        }):q.options.map(
           (v, n) =>
             (q.correct.includes(n) ? "*" : "") + letter(n) + ". " + indent(v),
         )),

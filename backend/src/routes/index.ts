@@ -21,12 +21,16 @@ api.post("/auth/login", limit, auth.login);
 api.post("/auth/refresh", auth.refresh);
 api.post("/auth/logout", auth.logout);
 api.post("/users/verify-email", limit, auth.verify);
+api.post("/auth/forgot-password", limit, auth.forgot);
+api.post("/auth/reset-password", limit, auth.recover);
 api.use(identify);
 const user = authorize(),
   teacher = authorize("teacher"),
   student = authorize("student");
 api.get("/auth/me", user, auth.me);
 api.get("/users/profile", user, auth.me);
+api.post("/users/resend-verification", limit, user, auth.resend);
+api.post("/users/confirm-email-change", limit, user, auth.confirmChange);
 api.patch("/users/profile", user, auth.profile);
 api.patch("/users/change-password", user, auth.changePassword);
 api.route("/classes").get(user, c.classes).post(teacher, c.createClass);

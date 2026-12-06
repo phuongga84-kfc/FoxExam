@@ -1,3 +1,4 @@
+import foxLogo from '../assets/fox-logo.png';
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Layers, ChevronLeft, ChevronRight } from "lucide-react";
@@ -5,11 +6,7 @@ import { message, notice } from "../services/api";
 export function Logo() {
   return (
     <Link to="/" className="brand">
-      <svg viewBox="0 0 40 40" width="35" height="35" aria-hidden="true">
-        <path fill="var(--brand)" d="M2 4l13 6h10l13-6-4 24-14 9L6 28z" />
-        <path fill="#fff" d="m6 14 12 10-5 3zm28 0L22 24l5 3z" />
-        <path fill="#1f2937" d="m16 29 4 5 4-5z" />
-      </svg>
+      <img src={foxLogo} width="35" height="35" alt="" />
       Fox<span>Exam</span>
     </Link>
   );

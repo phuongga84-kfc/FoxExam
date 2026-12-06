@@ -81,6 +81,10 @@ function Form({ exam: e }: { exam?: Exam }) {
     [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? false),
     [busy, wait] = useState(false);
   const [title,setTitle]=useState(e?.title??""), [mode,setMode]=useState(e?.settings.mode??"test"), [direct,setDirect]=useState(e?.settings.scoring==="direct");
+  const [weightedMax,setWeightedMax]=useState(String(e?.maxScore??10));
+  const [duration, setDuration] = useState(String(e?.duration ?? 45));
+  const [wordWarnings, setWordWarnings] = useState<string[]>([]);
+  const [importing, setImporting] = useState(false);
   const fileInput=useRef<HTMLInputElement>(null);
   const total=Number(questions.reduce((sum,q)=>sum+q.points,0).toFixed(6));
   const [preset,setPreset]=useState(false);
@@ -246,13 +250,28 @@ function Form({ exam: e }: { exam?: Exam }) {
       >
         <div hidden={step !== 0}>
           <div className="editor-tools">
-            <button type="button" onClick={()=>fileInput.current?.click()}>Tạo đề từ Word</button>
+            <button type="button" disabled={importing} onClick={()=>fileInput.current?.click()}>{importing ? "Đang đọc Word…" : "Tạo đề từ Word"}</button>
             <input ref={fileInput} hidden type="file" accept=".docx" onChange={async ev=>{
               const file=ev.target.files?.[0]; ev.target.value=""; if(!file)return;
-              try{const text=await readWord(file);
-              if(source.trim()&&!window.confirm("Thay nội dung câu hỏi hiện tại bằng tài liệu Word?"))return;
-              changeSource(text);setTitle(v=>v || file.name.replace(/\.docx$/i,"").slice(0,200));reportCard("");show("source");
-              }catch(err){reportCard("Không đọc được tệp. "+(err as Error).message);}
+              setImporting(true);
+              try {
+                const paper = await readWord(file);
+                if (source.trim() && !window.confirm("Thay nội dung câu hỏi hiện tại bằng tài liệu Word?")) return;
+                set(paper.questions);
+                setSections(paper.sections);
+                write(paper.source);
+                report("");
+                mark(true);
+                setTitle(v => v || (paper.title || file.name.replace(/\.docx$/i, "")).slice(0, 200));
+                if (paper.duration) setDuration(String(paper.duration));
+                setWordWarnings(paper.warnings);
+                reportCard("");
+                show("cards");
+              } catch (err) {
+                reportCard("Không đọc được tệp. " + (err as Error).message);
+              } finally {
+                setImporting(false);
+              }
             }}/>
             <label>
               Đi đến câu
@@ -295,6 +314,7 @@ function Form({ exam: e }: { exam?: Exam }) {
               ))}
             </div>
           </div>
+          {wordWarnings.length > 0 && <ul role="status">{wordWarnings.map(w => <li key={w}>{w}</li>)}</ul>}
           {(problem || cardError) && <p role="alert">{problem || cardError}</p>}
           <div className="editor-columns" data-tab={tab}>
             <fieldset
@@ -500,7 +520,7 @@ function Form({ exam: e }: { exam?: Exam }) {
                   min="1"
                   max="1440"
                   name="duration"
-                  defaultValue={e?.duration ?? 45}
+                  value={duration} onChange={ev => setDuration(ev.target.value)}
                 />
               </label>
               <label>
@@ -551,7 +571,7 @@ function Form({ exam: e }: { exam?: Exam }) {
                   max="10000"
                   step="any"
                   required
-                  defaultValue={e?.maxScore ?? 10}
+                  value={direct?total:weightedMax} onChange={ev=>setWeightedMax(ev.target.value)}
                 />
               </label>
               <label>
@@ -651,7 +671,7 @@ function Form({ exam: e }: { exam?: Exam }) {
               Quay lại
             </button>
           )}
-          <button className="primary" disabled={busy || !!problem}>
+          <button className="primary" disabled={busy || importing || !!problem}>
             {step < 2 ? "Tiếp tục" : e ? "Lưu thay đổi" : "Lưu bản nháp"}
           </button>
         </div>
