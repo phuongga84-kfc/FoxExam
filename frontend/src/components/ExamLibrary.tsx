@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Folder as FolderIcon, FileText } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { api, task, useData, get } from "../services/api";
+import { api, task, toast, cache, useData, get } from "../services/api";
 import { Head, Pager, State, Empty, Confirm, labels, date } from "./ui";
 import type { Exam, Page } from "../types";
 type Folder = { _id: string; name: string };
@@ -15,6 +15,42 @@ export function ExamLibrary() {
     [dest, to] = useState(""),
     [name, setName] = useState(""),
     [rename, setRename] = useState(false);
+  const nav=useNavigate();
+  const [menu,setMenu]=useState<{exam:Exam;x:number;y:number}|null>(null);
+  const menuRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!menu)return;
+    const element=menuRef.current!;
+    element.style.left=Math.max(0,Math.min(menu.x,innerWidth-element.offsetWidth))+"px";
+    element.style.top=Math.max(0,Math.min(menu.y,innerHeight-element.offsetHeight))+"px";
+    element.querySelector("button")?.focus();
+    const close=()=>setMenu(null);
+    const outside=(e:PointerEvent)=>{if(!element.contains(e.target as Node))close()};
+    window.addEventListener("pointerdown",outside);
+    window.addEventListener("resize",close);
+    return ()=>{window.removeEventListener("pointerdown",outside);window.removeEventListener("resize",close)};
+  },[menu]);
+  function menuActions(e:Exam){
+    const path="/exams/"+e._id;
+    if(trash)return [{label:"Khôi phục",run:()=>task(()=>api.post(path+"/restore"),"Đã khôi phục về bản nháp")}];
+    const published=e.status==="published";
+    return [
+      {label:published?"Hủy xuất bản":"Xuất bản",run:()=>task(()=>api.post(path+(published?"/unpublish":"/publish")),published?"Đã hủy xuất bản":"Đã xuất bản")},
+      {label:"Sao chép liên kết",run:()=>task(()=>navigator.clipboard.writeText(location.origin+(e.examType==="public"?"/join/"+e.code:"/app"+path)),"Đã sao chép liên kết")},
+      {label:"Chỉnh sửa",run:()=>nav("/app"+path+"/edit")},
+      {label:"Nhân bản",run:()=>task(async()=>{const r=await api.post(path+"/copy");nav("/app/exams/"+r.data._id)},"Đã nhân bản")},
+      {label:"Xóa đề",run:()=>{if(window.confirm("Chuyển đề này vào thùng rác?"))return task(async()=>{await api.delete(path);choose(ids=>ids.filter(id=>id!==e._id));setPage(1)},"Đã chuyển đề vào thùng rác")}},
+    ];
+  }
+  async function deleteSelected(){
+    const ids=[...selected];
+    const results=await Promise.allSettled(ids.map(id=>api.delete("/exams/"+id)));
+    const failed=ids.filter((_,i)=>results[i].status==="rejected");
+    choose(failed);
+    if(!failed.length)setPage(1);
+    await cache.invalidateQueries();
+    toast(failed.length?"Không xóa được "+failed.length+" đề. Các đề này vẫn được chọn.":"Đã chuyển "+ids.length+" đề vào thùng rác",!!failed.length);
+  }
   const query = new URLSearchParams({
     page: String(page),
     limit: "20",
@@ -153,6 +189,7 @@ export function ExamLibrary() {
             >
               Chuyển {selected.length} đề
             </button>
+            <Confirm danger label={"Xóa "+selected.length+" đề đã chọn"} onConfirm={deleteSelected}/>
           </div>
         )}
       </section>
@@ -179,12 +216,12 @@ export function ExamLibrary() {
                     <th>Lượt làm</th>
                     <th>Trạng thái</th>
                     <th>Ai được phép làm?</th>
-                    <th>Cập nhật</th><th>Thao tác</th>
+                    <th>Cập nhật</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.data.exams.map((e) => (
-                    <tr key={e._id}>
+                    <tr key={e._id} onContextMenu={event=>{event.preventDefault();setMenu({exam:e,x:event.clientX,y:event.clientY})}}>
                       <td>
                         <input
                           aria-label={"Chọn " + e.title}
@@ -203,6 +240,10 @@ export function ExamLibrary() {
                         <Link to={"/app/exams/" + e._id}>
                           <FileText size={15} /> {e.title}
                         </Link>
+                        <button className="exam-options" aria-label={"Tùy chọn "+e.title} aria-haspopup="menu" onClick={event=>{
+                          const rect=event.currentTarget.getBoundingClientRect();
+                          setMenu({exam:e,x:rect.left,y:rect.bottom});
+                        }}>⋯</button>
                       </td>
                       <td>{e.participants}</td>
                       <td>{labels[e.state]}</td>
@@ -213,7 +254,7 @@ export function ExamLibrary() {
                             ? "Tất cả mọi người"
                             : "Người đã đăng nhập"}
                       </td>
-                      <td>{date(e.updatedAt)}</td><td>{trash?<button onClick={()=>task(()=>api.post("/exams/"+e._id+"/restore"),"Đã khôi phục về bản nháp")}>Khôi phục</button>:<Confirm danger label="Xóa đề" onConfirm={()=>task(()=>api.delete("/exams/"+e._id),"Đã chuyển đề vào thùng rác")}/>}</td>
+                      <td>{date(e.updatedAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -233,6 +274,18 @@ export function ExamLibrary() {
           />
         </section>
       )}
+      {menu && <div ref={menuRef} role="menu" aria-label={menu.exam.title} className="exam-context-menu"
+        style={{left:menu.x,top:menu.y}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setMenu(null)}}
+        onKeyDown={event=>{
+          if(event.key==="Escape"){setMenu(null);return}
+          if(event.key==="ArrowDown" || event.key==="ArrowUp"){
+            event.preventDefault();
+            const items=Array.from(event.currentTarget.querySelectorAll("button"));
+            items[(items.indexOf(document.activeElement as HTMLButtonElement)+(event.key==="ArrowDown"?1:-1)+items.length)%items.length].focus();
+          }
+        }}>
+        {menuActions(menu.exam).map(item=><button role="menuitem" key={item.label} onClick={()=>{setMenu(null);void item.run()}}>{item.label}</button>)}
+      </div>}
     </>
   );
 }

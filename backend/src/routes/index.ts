@@ -61,6 +61,7 @@ api
   .delete(teacher, c.examStatus("trashed"));
 api.post("/exams/:id/restore",teacher,c.examStatus("draft"));
 api.post("/exams/:id/copy", teacher, c.copyExam);
+api.post("/exams/:id/unpublish", teacher, c.examStatus("draft","published"));
 api.post("/exams/:id/archive", teacher, c.examStatus("archived"));
 api.post("/exams/:id/publish", teacher, c.examStatus("published"));
 api.post(

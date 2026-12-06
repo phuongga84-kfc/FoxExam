@@ -119,6 +119,30 @@ export function PracticeRoom({run}:{run:Run}){
      else{setCursor(cursor+1);setAnswer(run.questions[indices[cursor+1]].type==="short"?"":[]);show(null)}
    }catch(e){report(message(e))}finally{wait(false)}
  }
+ useEffect(()=>{
+   function shortcut(event:KeyboardEvent){
+     if(!q || busy || event.repeat || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (!review && !remaining))return;
+     const target=event.target;
+     if(!(target instanceof HTMLElement) || target.closest('dialog,textarea,select,[contenteditable="true"]'))return;
+     if(event.key==="Enter"){
+       if((target.closest("button,a") && !target.closest(".truth-row")) || (!feedback && !complete(q,answer)))return;
+       event.preventDefault();
+       void act(feedback?"next":"check");
+       return;
+     }
+     if(feedback || (q.type!=="single" && q.type!=="multiple"))return;
+     if(!/^\d$/.test(event.key) || target.closest('input:not([type="radio"]):not([type="checkbox"])'))return;
+     const option=(Number(event.key)||10)-1;
+     if(option>=q.options.length)return;
+     event.preventDefault();
+     const input=document.querySelectorAll<HTMLInputElement>(".practice-body .exam-option input")[option];
+     input?.focus();
+     input?.click();
+   }
+   window.addEventListener("keydown",shortcut);
+   return ()=>window.removeEventListener("keydown",shortcut);
+ });
  if(review&&!run.reviewIndices&&!history.data)return <State loading={history.isLoading} error={history.error}/>;
  if(!q)return <Link to={result}>Xem kết quả</Link>;
  return <main className="exam-room"><header className="exam-toolbar"><div className="exam-toolbar-inner"><Logo/><strong>{run.name}</strong>{!review&&<time className="exam-clock" data-urgent={remaining<300}>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")}</time>}</div></header>

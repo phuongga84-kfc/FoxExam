@@ -280,10 +280,10 @@ export function ExamDetail() {
                   task(async () => {
                     const r = await api.post(path + "/copy");
                     nav("/app/exams/" + r.data._id);
-                  }, "Đã sao chép")
+                  }, "Đã nhân bản")
                 }
               >
-                Sao chép
+                Nhân bản
               </button>
               {v.status !== "published" && (
                 <Confirm

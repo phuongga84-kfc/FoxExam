@@ -17,7 +17,7 @@ export default defineConfig({
       command:
         "npm run dev -w frontend -- --host 127.0.0.1 --port 5191 --strictPort",
       url: "http://127.0.0.1:5191",
-      env: { VITE_API_URL: "http://127.0.0.1:4191/api" },
+      env: { VITE_API_URL: "/api", DEV_API_PROXY: "http://127.0.0.1:4191" },
     },
   ],
 });

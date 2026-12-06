@@ -159,11 +159,11 @@ export const editExam = action(async (req) => {
     ),
   );
 });
-export const examStatus = (status: "published" | "archived" | "trashed" | "draft") =>
+export const examStatus = (status: "published" | "archived" | "trashed" | "draft", from?: "published") =>
   action(async (req) =>
     need(
       await Exam.findOneAndUpdate(
-        { _id: id.parse(req.params.id), teacherId: actor(req).id, status:status==="draft"?"trashed":{$ne:"trashed"} },
+        { _id: id.parse(req.params.id), teacherId: actor(req).id, status:from ?? (status==="draft"?"trashed":{$ne:"trashed"}) },
         { status },
         { new: true },
       ),

@@ -33,6 +33,7 @@ export function AttemptPage() {
     q = useQuery<Run>({
       queryKey:["/attempts/"+id],
       networkMode:"always",
+      retry:(count,error)=>!(axios.isAxiosError(error) && error.response?.status===404) && count<1,
       queryFn:async()=>{
         const key="fox-practice-paper-"+id;
         try{
@@ -51,6 +52,11 @@ export function AttemptPage() {
         }
       },
     });
+  if(axios.isAxiosError(q.error) && q.error.response?.status===404){
+    return <main className="room"><h1>Không tìm thấy lượt làm bài trong phiên này</h1>
+      <p>Hãy mở lại liên kết tham gia bằng trình duyệt và tài khoản đã dùng để bắt đầu bài. Nếu làm bài với tư cách khách, hãy dùng lại phiên khách ban đầu.</p>
+      <Link to="/">Về FoxExam</Link></main>;
+  }
   return q.data ? (
     q.data.practice?<PracticeRoom key={id} run={q.data}/>:<Room key={id} run={q.data} />
   ) : (
