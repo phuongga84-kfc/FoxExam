@@ -112,7 +112,7 @@ export type Run = SectionView & {
   status: string;
   deadline: string;
   revision: number;
-  feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
+  feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceSync?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
   answers: Answer[];
   flags: number[];
   questions: (Pick<Question, "text" | "options" | "type" | "points"> & {grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">})[];

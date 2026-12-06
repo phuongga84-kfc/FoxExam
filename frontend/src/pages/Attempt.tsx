@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
+import {useQuery} from "@tanstack/react-query";
 import { Clock3, UserRound, ClipboardList } from "lucide-react";
 import { api, useData, message, toast } from "../services/api";
 import { Head, Logo, State, Confirm, date } from "../components/ui";
@@ -29,7 +30,27 @@ function restore(run: Run): Draft {
 }
 export function AttemptPage() {
   const { id } = useParams(),
-    q = useData<Run>("/attempts/" + id);
+    q = useQuery<Run>({
+      queryKey:["/attempts/"+id],
+      networkMode:"always",
+      queryFn:async()=>{
+        const key="fox-practice-paper-"+id;
+        try{
+          const {data}=await api.get<Run>("/attempts/"+id);
+          sessionStorage.removeItem(key);
+          if(data.practiceSync && (data.status==="active" || data.retryWrong)){
+            try{sessionStorage.setItem(key,JSON.stringify(data))}catch{/* Large papers can exceed tab storage. */}
+          }
+          return data;
+        }catch(e){
+          if(axios.isAxiosError(e) && !e.response){
+            const saved=sessionStorage.getItem(key);
+            if(saved)return JSON.parse(saved) as Run;
+          }
+          throw e;
+        }
+      },
+    });
   return q.data ? (
     q.data.practice?<PracticeRoom key={id} run={q.data}/>:<Room key={id} run={q.data} />
   ) : (

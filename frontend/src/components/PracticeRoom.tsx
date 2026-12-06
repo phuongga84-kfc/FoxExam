@@ -7,47 +7,117 @@ import {AnswerInput,complete} from "./AnswerInput";
 import {Logo,State} from "./ui";
 import {questionPosition} from "./sections";
 import type {Answer,Run,Result} from "../types";
+type Operation = {id:string; index:number; action:"check"|"next"|"skip"; answer?:Answer};
+type Progress = {revision:number; cursor:number; first?:Answer; finishing:boolean; pending:Operation[]};
+
+function restore(key:string,run:Run,review:boolean):Progress {
+ try {
+   const saved:Progress=JSON.parse(sessionStorage.getItem(key)??"null");
+   if(saved && Array.isArray(saved.pending) && (saved.pending.length || saved.finishing || saved.revision>=run.revision))return saved;
+ }catch{}
+ return {revision:run.revision,cursor:review?(run.reviewIndex??0):run.practiceIndex,
+   first:!review && run.checked.includes(run.practiceIndex)?run.answers[run.practiceIndex]:undefined,
+   finishing:false,pending:[]};
+}
 export function PracticeRoom({run}:{run:Run}){
  const nav=useNavigate(),path="/attempts/"+run._id,result="/result/"+run._id;
  const review=run.status==="submitted"&&new URLSearchParams(location.search).has("review")&&!!run.retryWrong;
  const history=useData<Result>(path+"/result",review&&!run.reviewIndices);
  const indices=review?(run.reviewIndices??history.data?.reviewIndices??[]):run.questions.map((_,i)=>i);
- const [cursor,setCursor]=useState(review?(run.reviewIndex??0):run.practiceIndex),index=indices[cursor],q=run.questions[index];
- const [answer,setAnswer]=useState<Answer>(()=>review?[]:run.answers[index]??[]),[busy,wait]=useState(false),[error,report]=useState("");
- const [feedback,show]=useState<{correct:boolean;key:string[];explanation:string}|null>(review?null:run.feedback??null);
+ const key="fox-practice-"+run._id+(review?"-review":"");
+ const [initial]=useState(()=>restore(key,run,review));
+ const progress=useRef(initial), syncing=useRef(false), mounted=useRef(false);
+ const [cursor,setCursor]=useState(initial.cursor),index=indices[cursor],q=run.questions[index];
+ const [answer,setAnswer]=useState<Answer>(initial.first??(review?[]:run.answers[index]??[]));
+ const [busy,wait]=useState(initial.finishing),[error,report]=useState("");
+ const [feedback,show]=useState<NonNullable<Run["feedback"]>|null>(()=>
+   initial.first!==undefined && q?.grading?practiceFeedback({...q,...q.grading},initial.first):(!review && !run.practiceSync?run.feedback??null:null));
  const [time,tick]=useState(Date.now());
  const remaining=Math.max(0,Math.ceil((Date.parse(run.deadline)-time)/1000));
- useEffect(()=>{if(review)return;if(run.status==="submitted"){nav(result,{replace:true});return;}
+ useEffect(()=>{if(review)return;if(run.status==="submitted"){sessionStorage.removeItem(key);nav(result,{replace:true});return;}
  const t=setInterval(()=>tick(Date.now()),500);return ()=>clearInterval(t)},[review,run.status,nav,result]);
  useEffect(()=>{if(review||remaining||run.status==="submitted")return;let active=true;
- const finish=()=>api.post(path+"/submit").then(()=>{if(active)nav(result,{replace:true})}).catch(e=>report(message(e)));
+ const finish=()=>api.post(path+"/submit").then(()=>{if(active){sessionStorage.removeItem(key);cache.removeQueries({queryKey:[path],exact:true});nav(result,{replace:true})}}).catch(e=>report(message(e)));
  void finish();const t=setInterval(finish,5000);return()=>{active=false;clearInterval(t)}},[review,remaining===0,path,result,nav,run.status]);
- const first=useRef<{index:number;answer:Answer;saved:boolean;pending?:Promise<void>}|null>(null);
- function failed(e:unknown){
-   if(axios.isAxiosError(e)&&e.response?.status===409){location.reload();return;}
-   report(message(e));
- }
- function persist(record:NonNullable<typeof first.current>){
-   if(record.saved)return Promise.resolve();
-   return record.pending??=api.post(path+"/practice",{index:record.index,action:"check",answer:record.answer})
-     .then(()=>{record.saved=true}).finally(()=>{record.pending=undefined});
- }
- async function act(action:"check"|"skip"|"next"){
- if(!review && Date.now()>=Date.parse(run.deadline))return;
- if(action==="check" && q.grading){
-   show(practiceFeedback({...q,...q.grading},answer));
-   if(!review && !run.checked.includes(index) && !first.current){
-     first.current={index,answer,saved:false};
-     void persist(first.current).catch(failed);
+ function save(){
+   const encoded=JSON.stringify(progress.current);
+   try{sessionStorage.setItem(key,encoded)}catch{
+     sessionStorage.removeItem("fox-practice-paper-"+run._id);
+     try{sessionStorage.setItem(key,encoded)}catch{report("Bộ nhớ trình duyệt đã đầy. Hãy giữ tab mở cho đến khi đồng bộ xong.")}
    }
-   return;
  }
- wait(true);report("");try{
- if(action==="check"){const r=await api.post(path+"/practice",{index,action,answer});show(r.data);}
- else {if(first.current)await persist(first.current);
- await api.post(path+"/practice",{index,action});if(cursor+1>=indices.length){await cache.invalidateQueries({queryKey:[path]});nav(result,{replace:true});return;}
- first.current=null;setCursor(cursor+1);setAnswer(run.questions[indices[cursor+1]].type==="short"?"":[]);show(null);}
- }catch(e){failed(e)}finally{wait(false)}
+ async function drain(){
+   if(!mounted.current || !run.practiceSync)return;
+   const state=progress.current;
+   if(!state.pending.length && !state.finishing)return;
+   if(!navigator.onLine){report("Đang chờ kết nối để đồng bộ tiến độ.");return;}
+   if(syncing.current)return;
+   syncing.current=true;
+   try{
+     while(mounted.current && state.pending.length){
+       const {id,...action}=state.pending[0];
+       const {data}=await api.post(path+"/practice",{...action,sync:{id,revision:state.revision,review}});
+       if(!mounted.current)return;
+       state.revision=data.revision;
+       state.pending.shift();
+       save();
+     }
+     if(!mounted.current)return;
+     report("");
+     if(state.finishing){
+       sessionStorage.removeItem(key);
+       cache.removeQueries({queryKey:[path],exact:true});
+       cache.removeQueries({queryKey:[path+"/result"],exact:true});
+       nav(result,{replace:true});
+     }
+   }catch(e){
+     if(!mounted.current)return;
+     if(axios.isAxiosError(e) && e.response?.status===409){
+       // The server checks the operation ID before reporting a revision conflict.
+       sessionStorage.removeItem(key);
+       location.reload();
+     }else report("Đang chờ đồng bộ tiến độ. "+message(e));
+   }finally{syncing.current=false}
+ }
+ useEffect(()=>{
+   mounted.current=true;
+   void drain();
+   const retry=()=>void drain();
+   const timer=setInterval(retry,3000);
+   window.addEventListener("online",retry);
+   window.addEventListener("offline",retry);
+   return ()=>{mounted.current=false;clearInterval(timer);window.removeEventListener("online",retry);window.removeEventListener("offline",retry)};
+ },[key]);
+ async function act(action:Operation["action"]){
+   if(busy || (!review && Date.now()>=Date.parse(run.deadline)))return;
+   const state=progress.current;
+   if(run.practiceSync && q.grading){
+     if(action==="check"){
+       show(practiceFeedback({...q,...q.grading},answer));
+       if(review || state.first!==undefined)return;
+       state.first=answer;
+     }else if(cursor+1===indices.length){
+       state.finishing=true;
+       wait(true);
+     }else{
+       state.cursor=cursor+1;
+       state.first=undefined;
+       setCursor(state.cursor);
+       setAnswer(run.questions[indices[state.cursor]].type==="short"?"":[]);
+       show(null);
+     }
+     state.pending.push({id:Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,"0")).join(""),index,action,...(action==="check"?{answer}:{})});
+     save();
+     void drain();
+     return;
+   }
+   wait(true);report("");
+   try{
+     const {data}=await api.post(path+"/practice",{index,action,...(action==="check"?{answer}:{})});
+     if(action==="check")show(data);
+     else if(cursor+1===indices.length){await cache.invalidateQueries({queryKey:[path]});nav(result,{replace:true})}
+     else{setCursor(cursor+1);setAnswer(run.questions[indices[cursor+1]].type==="short"?"":[]);show(null)}
+   }catch(e){report(message(e))}finally{wait(false)}
  }
  if(review&&!run.reviewIndices&&!history.data)return <State loading={history.isLoading} error={history.error}/>;
  if(!q)return <Link to={result}>Xem kết quả</Link>;

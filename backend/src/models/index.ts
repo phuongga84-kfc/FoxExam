@@ -162,6 +162,7 @@ type AttemptDoc = {
   maxScore: number;
   passScore: number;
   answers: (number[] | string)[];
+  practiceOperation?:string;
   practiceIndex:number;
   reviewIndex:number;
   checked:number[];
@@ -194,7 +195,7 @@ const attemptSchema = new Schema<AttemptDoc>(
     maxScore: Number,
     passScore: Number,
     answers: [Schema.Types.Mixed],
-    reviewIndex:{type:Number,default:0}, practiceIndex:{type:Number,default:0}, checked:[Number],
+    reviewIndex:{type:Number,default:0}, practiceOperation:String, practiceIndex:{type:Number,default:0}, checked:[Number],
     flags: [Number],
     revision: { type: Number, default: 0 },
     startedAt: Date,

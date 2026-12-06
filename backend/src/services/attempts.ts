@@ -196,6 +196,7 @@ export function view(r: Run) {
     ...sectionView(r),
     deadline: r.deadline,
     ...(r.settings.mode==="practice" && r.status==="submitted" && r.settings.retryWrong ? {reviewIndices:r.questions.flatMap((q,i)=>grade(q,r.answers[i]).correct?[]:[i])}:{}),
+    ...(r.settings.mode==="practice"?{practiceSync:true}:{}),
     reviewIndex:r.reviewIndex??0,
     feedback:r.settings.mode==="practice" && r.status==="active" && r.checked.includes(r.practiceIndex)?feedback(r.questions[r.practiceIndex],r.answers[r.practiceIndex]):undefined,
     practice:r.settings.mode==="practice", practiceIndex:r.practiceIndex, checked:r.checked, retryWrong:r.settings.retryWrong,
@@ -285,16 +286,21 @@ export async function result(r: Run, teacher: boolean) {
 export async function practice(req:Request,id:string){
   const r=await owned(req,id);
   need(r.settings.mode==="practice",403,"Chỉ áp dụng cho luyện tập");
-  const {index,action,answer}=z.object({index:z.number().int().nonnegative(),action:z.enum(["check","next","skip"]),answer:z.union([z.array(z.number().int().nonnegative()).max(12),z.string().max(160)]).optional()}).strict().parse(req.body);
+  const {index,action,answer,sync}=z.object({sync:z.object({revision:z.number().int().nonnegative(),id:z.string().regex(/^[a-f0-9]{32}$/),review:z.boolean()}).optional(),index:z.number().int().nonnegative(),action:z.enum(["check","next","skip"]),answer:z.union([z.array(z.number().int().nonnegative()).max(12),z.string().max(160)]).optional()}).strict().parse(req.body);
   const q=r.questions[index]; need(q,400,"Câu hỏi không tồn tại");
   const review=r.status==="submitted";
+  if(sync){
+    if(r.practiceOperation===sync.id && r.revision===sync.revision+1)return {revision:r.revision};
+    need(sync.revision===r.revision && review===sync.review,409,"Tiến độ đã thay đổi");
+  }
+  const marker=sync?{practiceOperation:sync.id}:{};
   if(review){
     const indices=r.questions.flatMap((q,i)=>grade(q,r.answers[i]).correct?[]:[i]);
     const cursor=r.reviewIndex??0;
     need(r.settings.retryWrong && indices[cursor]===index,403,"Không thể ôn câu này");
     if(action!=="check"){
-      need(await Attempt.findOneAndUpdate({_id:id,status:"submitted",revision:r.revision},{$set:{reviewIndex:(cursor+1)%indices.length},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
-      return {ok:true};
+      need(await Attempt.findOneAndUpdate({_id:id,status:"submitted",revision:r.revision},{$set:{...marker,reviewIndex:(cursor+1)%indices.length},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
+      return {ok:true,...(sync?{revision:r.revision+1}:{})};
     }
   }
   else need(r.practiceIndex===index,409,"Tiến độ đã thay đổi");
@@ -304,12 +310,13 @@ export async function practice(req:Request,id:string){
     const g=grade(q,answer!);
     need(g.complete,400,"Hãy trả lời đầy đủ trước khi kiểm tra");
     if(!review && !r.checked.includes(index)){
-      need(await Attempt.findOneAndUpdate(filter,{$set:{["answers."+index]:answer},$addToSet:{checked:index},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
+      need(await Attempt.findOneAndUpdate(filter,{$set:{...marker,["answers."+index]:answer},$addToSet:{checked:index},$inc:{revision:1}}),409,"Tiến độ đã thay đổi");
     }
+    if(sync)return {revision:r.revision+Number(!review && !r.checked.includes(index))};
     return feedback(q,answer!);
   }
   need(action==="skip" || r.checked.includes(index),409,"Hãy kiểm tra câu trả lời");
-  const next=need(await Attempt.findOneAndUpdate(filter,{$inc:{practiceIndex:1,revision:1}},{new:true}),409,"Tiến độ đã thay đổi");
+  const next=need(await Attempt.findOneAndUpdate(filter,{$set:marker,$inc:{practiceIndex:1,revision:1}},{new:true}),409,"Tiến độ đã thay đổi");
   if(next.practiceIndex>=next.questions.length) await finish(next);
-  return {ok:true};
+  return {ok:true,...(sync?{revision:r.revision+1}:{})};
 }
