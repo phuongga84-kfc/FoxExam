@@ -71,7 +71,7 @@ export const Folder = model(
   ),
 );
 const sectionSchema = new Schema<Section>(
-  { title: String, count: Number, group: String },
+  { title: String, material:String, count: Number, group: String },
   { _id: false },
 );
 type ExamDoc = Omit<ExamInput, "startAt" | "endAt"> & {
@@ -88,7 +88,8 @@ type ExamDoc = Omit<ExamInput, "startAt" | "endAt"> & {
 const questionSchema = new Schema<Question>(
   {
     text: String,
-    type: { type: String, enum: ["single", "multiple","boolean","short"] },
+    type: { type: String, enum: ["single", "multiple","boolean","short","essay"] },
+    essay: Schema.Types.Mixed, topic: String,
     options: [String],
     correct: [Number],
     accepted: {type:[String],default:undefined},
@@ -100,6 +101,7 @@ const questionSchema = new Schema<Question>(
 );
 const settingsSchema = new Schema<ExamInput["settings"]>(
   {
+    essayGrading:{type:String,enum:["teacher","gemini"]},
     scoring:String, mode:String, retryWrong:Boolean,
     allowGuest: Boolean,
     attemptLimit: Number,
@@ -145,6 +147,14 @@ export const Exam = model(
     { timestamps: true },
   ),
 );
+export type EssayReview = {
+  index:number; status:"pending"|"grading"|"ai_graded"|"reviewing"|"finalized"|"failed";
+  queued:boolean; tries:number; lease?:string; availableAt?:Date; error?:string;
+  suggestion?:import("../services/gemini.js").Suggestion;
+  finalScore?:number;
+  teacherScore?:number; teacherFeedback?:string; gradedBy?:string; finalizedAt?:Date;
+  history:{score:number; feedback:string; by:string; at:Date}[];
+};
 type AttemptDoc = {
   _id: string;
   examId: string;
@@ -162,6 +172,11 @@ type AttemptDoc = {
   maxScore: number;
   passScore: number;
   answers: (number[] | string)[];
+  bookmarks?:number[];reviewed?:number[];
+  examCode?:string;
+  subject?:string;
+  objectivePoints?:number;
+  essays?:EssayReview[];
   practiceOperation?:string;
   practiceIndex:number;
   reviewIndex:number;
@@ -194,6 +209,8 @@ const attemptSchema = new Schema<AttemptDoc>(
     settings: settingsSchema,
     maxScore: Number,
     passScore: Number,
+    bookmarks:{type:[Number],default:undefined},reviewed:{type:[Number],default:undefined},
+    examCode:String, subject:String, objectivePoints:Number, essays:{type:[Schema.Types.Mixed],default:undefined},
     answers: [Schema.Types.Mixed],
     reviewIndex:{type:Number,default:0}, practiceOperation:String, practiceIndex:{type:Number,default:0}, checked:[Number],
     flags: [Number],
@@ -211,4 +228,6 @@ const attemptSchema = new Schema<AttemptDoc>(
 );
 attemptSchema.index({ examId: 1, actor: 1, ordinal: 1 }, { unique: true });
 attemptSchema.index({ status: 1, deadline: 1 });
+attemptSchema.index({userId:1,startedAt:-1});
+attemptSchema.index({"essays.queued":1,"essays.availableAt":1});
 export const Attempt = model("ExamAttempt", attemptSchema);

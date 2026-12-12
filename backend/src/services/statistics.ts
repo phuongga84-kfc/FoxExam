@@ -1,5 +1,5 @@
 import { Attempt, Classroom, Exam } from "../models/index.js";
-import { myClasses, describe } from "./catalog.js";
+import { myClasses, describe, examScope } from "./catalog.js";
 import type { Actor } from "../utils/http.js";
 export type Scope = {
   status?: "active" | "submitted";
@@ -29,6 +29,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
+              score: {$type:"number"},
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -49,6 +50,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
+              score: {$type:"number"},
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -71,6 +73,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
+              score: {$type:"number"},
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -135,7 +138,7 @@ export async function dashboard(a: Actor) {
     classes = myClasses(a);
   const ids = await Classroom.distinct("_id", classes);
   const exams = teacher
-    ? { teacherId: a.id }
+    ? await examScope(a)
     : { status: "published", classIds: { $in: ids } };
   const scope = teacher ? { teacherId: a.id } : { userId: a.id };
   const [

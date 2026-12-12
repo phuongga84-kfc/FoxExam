@@ -1,23 +1,62 @@
 import { defineConfig } from "@playwright/test";
-export default defineConfig({
-  testDir: "./e2e",
-  timeout: 60000,
-  workers: 1,
-  use: {
-    baseURL: "http://127.0.0.1:5191",
-    channel: process.env.FOX_BROWSER || "chrome",
-  },
-  webServer: [
-    {
-      command: "npx --no-install tsx backend/test/browser-server.ts",
-      url: "http://127.0.0.1:4191/api/health",
-      timeout: 120000,
+const api = "http://127.0.0.1:" + Number(process.env.FOX_E2E_API_PORT || 4191);
+const port = Number(process.env.FOX_E2E_WEB_PORT || 5191);
+const baseURL = "http://127.0.0.1:" + port;
+const browserName =
+  process.env.FOX_BROWSER_NAME === "firefox"
+    ? "firefox"
+    : process.env.FOX_BROWSER_NAME === "webkit"
+      ? "webkit"
+      : "chromium";
+export function config(qa = false) {
+  return defineConfig({
+    testDir: qa ? "./tests/foxexam" : "./e2e",
+    timeout: 90000,
+    workers: 1,
+    forbidOnly: !!process.env.CI,
+    reporter: [
+      ["list"],
+      [
+        "html",
+        {
+          open: "never",
+          outputFolder: qa ? "playwright-report/qa" : "playwright-report/core",
+        },
+      ],
+    ],
+    outputDir: qa ? "test-results/qa" : "test-results/core",
+    use: {
+      baseURL,
+      browserName,
+      channel:
+        browserName === "chromium"
+          ? process.env.FOX_BROWSER ||
+            (process.platform === "win32" ? "chrome" : "chromium")
+          : undefined,
+      screenshot: "only-on-failure",
+      video: "retain-on-failure",
+      trace: "off",
     },
-    {
-      command:
-        "npm run dev -w frontend -- --host 127.0.0.1 --port 5191 --strictPort",
-      url: "http://127.0.0.1:5191",
-      env: { VITE_API_URL: "/api", DEV_API_PROXY: "http://127.0.0.1:4191" },
-    },
-  ],
-});
+    webServer: [
+      ...(!qa
+        ? [
+            {
+              command: "npx --no-install tsx backend/test/browser-server.ts",
+              url: api + "/api/health",
+              timeout: 120000,
+            },
+          ]
+        : []),
+      {
+        command:
+          "npm run dev -w frontend -- --host 127.0.0.1 --port " +
+          port +
+          " --strictPort",
+        url: baseURL,
+        env: { VITE_API_URL: "/api", DEV_API_PROXY: api },
+        timeout: 120000,
+      },
+    ],
+  });
+}
+export default config();

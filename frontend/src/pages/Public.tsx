@@ -14,7 +14,7 @@ import {
   ChartNoAxesCombined,
   KeyRound,
 } from "lucide-react";
-import { Logo, State } from "../components/ui";
+import { Logo, State, date } from "../components/ui";
 import { api, session, message, toast, useData, task } from "../services/api";
 import type { Exam } from "../types";
 export function Landing() {
@@ -144,11 +144,18 @@ export function Join() {
             {q.data && (
               <>
                 <h2>{q.data.title}</h2>
-                <p>{q.data.instructions}</p>
+                {q.data.instructions && <p>{q.data.instructions}</p>}
                 <p>
                   {q.data.questionCount} câu · {q.data.duration} phút
                 </p>
-                {!u &&
+                {q.data.state !== "ongoing" && (
+                  <p className="join-availability" role="status">
+                    {q.data.state === "ended"
+                      ? "Đề thi đã đóng" + (q.data.endAt ? " lúc " + date(q.data.endAt) : "") + "."
+                      : "Đề thi chưa mở" + (q.data.startAt ? ". Thời gian mở đề: " + date(q.data.startAt) : "") + "."}
+                  </p>
+                )}
+                {q.data.state === "ongoing" && !u &&
                   q.data.settings.allowGuest &&
                   (editing ? (
                     <label>
@@ -165,7 +172,7 @@ export function Join() {
                       <button onClick={() => edit(true)}>Đổi tên</button>
                     </p>
                   ))}
-                {!u && !q.data.settings.allowGuest ? (
+                {q.data.state !== "ongoing" ? null : !u && !q.data.settings.allowGuest ? (
                   <Link className="primary" to={"/login?code=" + code}>
                     Đăng nhập để thi
                   </Link>

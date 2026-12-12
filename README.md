@@ -142,3 +142,42 @@ Trong **Cấu hình đề → Chia điểm**, chọn cộng điểm trực tiế
 **Luyện tập** chấm từng câu trên máy chủ qua `POST /api/attempts/:id/practice`. Điểm lấy từ lần kiểm tra đầu tiên. Khi bật luyện lại, người học mở lại các câu sai hoặc bỏ qua từ trang kết quả. Bảng xếp hạng chỉ tính lượt kiểm tra.
 
 **Xóa đề** chuyển đề vào thùng rác qua `DELETE /api/exams/:id`. Giáo viên mở **Thùng rác** trong thư viện để khôi phục về bản nháp qua `POST /api/exams/:id/restore`. Các lượt đã bắt đầu tiếp tục dùng bản đề đã chốt.
+
+## Công thức, ảnh và chấm tự luận
+
+Trong thẻ câu hỏi, giáo viên có thể viết công thức giữa hai dấu `$` hoặc giữa hai cặp `$$`, dùng **Chèn công thức** để xem trước, rồi sửa hoặc xóa qua mục **Sửa công thức và hình ảnh**. Câu hỏi, lựa chọn, lời giải và tư liệu phần dùng chung cú pháp. Ảnh được tải vào API và mã hóa lại thành WebP, rồi lưu dưới dạng BSON Binary trong collection `examimages`. Đề và lượt thi giữ mã tham chiếu. Sao lưu collection ảnh cùng database FoxExam để giữ được hình trong các lượt thi cũ.
+
+Chọn **Tự luận** trong chế độ kiểm tra. Nhập điểm, hướng dẫn, đáp án tham khảo, giới hạn ký tự và rubric. Tổng điểm tiêu chí phải khớp trọng số câu. Khi bật đính kèm, học sinh đã đăng nhập có thể thêm tối đa bốn ảnh mỗi câu. Khách có thể trả lời bằng văn bản. Đề luyện tập hiện chấm ngay từng câu nên chỉ nhận các dạng khách quan.
+
+Ở bước **Cấu hình đề → Chấm tự luận**, chọn **Giáo viên chấm** (mặc định) hoặc **Gemini chấm tự động**. Lựa chọn áp dụng cho tất cả câu tự luận của những lượt bắt đầu sau khi lưu. Khi chọn Gemini, mỗi câu cần rubric hợp lệ. Sau khi chấm đủ các câu, hệ thống tự chốt tổng điểm và áp dụng quyền **Công bố điểm**. Giáo viên có thể xem lại bài ở bộ lọc **Đã xác nhận** và điều chỉnh điểm. Lịch sử ghi rõ các lần Gemini và giáo viên chấm.
+
+API lưu lựa chọn trong `settings.essayGrading` với giá trị `teacher` hoặc `gemini`. Các đề cũ thiếu trường này dùng thiết lập từng câu và cần giáo viên duyệt đề xuất như trước.
+
+Đặt các biến sau trong môi trường **backend** hoặc secret manager của máy triển khai.
+
+| Biến | Cách dùng |
+| --- | --- |
+| GEMINI_API_KEY | Khóa Gemini do quản trị viên cấp cho backend. |
+| GEMINI_MODEL | Tên model được tài khoản cấp quyền, hỗ trợ văn bản, hình ảnh và đầu ra JSON. |
+| IMAGE_MAX_BYTES | Số byte tối đa của mỗi ảnh. Mặc định 5242880, nhận từ 1024 tới 12582912. |
+
+Giữ cả hai biến Gemini trống nếu chỉ chấm thủ công. Với câu đã bật AI, worker ghi trạng thái thất bại do thiếu cấu hình và giáo viên vẫn duyệt được. Không đặt biến Gemini trong môi trường Vite.
+
+**Chấm tự luận** trong sidebar giáo viên mở danh sách bài. Worker của mỗi tiến trình API lấy tối đa một câu tại một thời điểm, dùng MongoDB để giữ quyền xử lý trong 90 giây. Timeout yêu cầu Gemini là 30 giây. Worker thử tối đa ba lần mỗi đợt. Sau khi sửa cấu hình, giáo viên có thể bấm **Chấm AI lại** trên câu thất bại. Bản sao câu hỏi, rubric, bài làm và ảnh liên quan được gửi tới model khi giáo viên bật AI. Giáo viên có thể duyệt thủ công, dùng đề xuất hoặc sửa điểm. Chỉ sau khi tất cả câu tự luận được xác nhận, backend mới tính điểm tổng theo chế độ trực tiếp hoặc trọng số của lượt thi. Mỗi lần xác nhận lưu điểm, nhận xét, ID người chấm và thời gian.
+
+**Lịch sử học tập**, **Phân tích học tập** và **Sổ tay câu sai** dùng dữ liệu tài khoản đang đăng nhập. Sổ tay lưu chỉ số câu trong lượt thi. Tỷ lệ đúng và sổ tay yêu cầu quyền xem lại và xem đáp án. Quyền công bố được lấy từ bản sao cài đặt đã chốt khi bắt đầu lượt. Xu hướng dùng tối đa 100 lượt đã công bố gần nhất. Gợi ý ôn tập dùng tối thiểu ba câu trong cùng chủ đề, ưu tiên ôn dưới 60% đúng và ghi nhận điểm mạnh từ 80%. Dữ liệu cũ thiếu chủ đề vẫn dùng cho lịch sử và thống kê tổng. FoxExam hiện chỉ lưu thời gian cho cả lượt thi.
+
+| API dưới /api | Chức năng |
+| --- | --- |
+| POST /images, GET /images/:id | Tải lên PNG/JPEG/WebP bằng body nhị phân. Ảnh bài làm cần query attemptId và index. Khi đọc ảnh của người khác cần attemptId hợp lệ. |
+| GET /essays, GET /essays/:id | Danh sách phân trang và chi tiết chấm theo quyền sở hữu đề. |
+| PATCH /essays/:id | Gửi index, revision và action review, retry hoặc finalize. Khi finalize, gửi thêm score và feedback. |
+| GET /attempts/history | Lọc theo search, classId, status, from, to và sort. Thời gian filter nhận ISO UTC, cận phải mở. |
+| GET /attempts/:id/result | API chi tiết có sẵn, bổ sung trạng thái tự luận, điểm theo phần và nhận xét đã công bố. |
+| GET /statistics/student/topics | Xu hướng, tần suất, số đề hoàn thành và tỷ lệ đúng theo chủ đề/dạng câu. Các chỉ số tổng tiếp tục dùng /statistics/student. |
+| GET /bookmarks, POST /bookmarks/:id | Phân trang sổ tay hoặc lưu câu theo ID lượt thi và index trong body. |
+| PATCH hoặc DELETE /bookmarks/:id/:index | Đánh dấu đã ôn qua trường reviewed hoặc xóa khỏi sổ tay tài khoản hiện tại. |
+
+Quy trình chạy dev và Docker dùng các lệnh ở đầu README. Khi nâng cấp, chạy lại `npm ci`, build lại cả web và API, rồi khởi động lại API để nhận biến mới. Thay đổi model là bổ sung trường tùy chọn. Không có bước cập nhật hàng loạt dữ liệu. Lệnh production vẫn là `docker compose up -d --build`. Khi dùng proxy ngoài Compose, cấu hình giới hạn request đủ lớn cho đường dẫn tải ảnh và lưu đáp án. Ảnh tải lên chưa gắn hoặc đã bỏ khỏi bản nháp vẫn chiếm dung lượng. Chỉ xóa vật lý sau khi kiểm tra tham chiếu từ cả đề và bản sao lượt thi.
+
+Bộ test backend dùng MongoDB tạm và bộ đánh giá được tiêm vào worker cho các tình huống Gemini thành công hoặc lỗi. Luồng E2E tự luận chạy với Chrome, tài khoản thử riêng và API cục bộ. Có thể đổi cổng API E2E bằng FOX_E2E_API_PORT nếu cổng mặc định đang dùng.

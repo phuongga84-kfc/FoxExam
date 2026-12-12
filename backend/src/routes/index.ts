@@ -1,3 +1,6 @@
+import * as learning from "../controllers/learning.js";
+import * as images from "../services/images.js";
+import * as essays from "../services/essays.js";
 import * as lib from "../controllers/library.js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -27,6 +30,16 @@ api.use(identify);
 const user = authorize(),
   teacher = authorize("teacher"),
   student = authorize("student");
+api.get("/attempts/history",student,learning.history);
+api.get("/statistics/student/topics",student,learning.insights);
+api.get("/bookmarks",student,learning.bookmarks);
+api.post("/bookmarks/:id",student,learning.bookmark);
+api.route("/bookmarks/:id/:index").patch(student,learning.editBookmark).delete(student,learning.editBookmark);
+api.post("/images",user,rateLimit({windowMs:60000,limit:30,keyGenerator:req=>req.actor!.id,message:{message:"Đã đạt giới hạn tải ảnh. Vui lòng thử lại sau."}}),images.readImageBody,images.upload);
+api.get("/images/:id",images.download);
+api.get("/essays",teacher,essays.list);
+api.get("/essays/:id",teacher,essays.detail);
+api.patch("/essays/:id",teacher,essays.change);
 api.get("/auth/me", user, auth.me);
 api.get("/users/profile", user, auth.me);
 api.post("/users/resend-verification", limit, user, auth.resend);

@@ -11,7 +11,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByRole("button",{name:"Đăng ký",exact:true}).click();
  await expect(page).toHaveURL(/\/app$/);
  await page.goto("/app/exams/new");
- const file=page.locator('input[type=file]');
+ const file=page.locator('input[accept=".docx"]');
  await file.setInputFiles({name:"hỏng.docx",mimeType:"application/octet-stream",buffer:Buffer.from("lỗi")});
  await expect(page.getByRole("alert")).toContainText("Không đọc được");
  const zip=new JSZip();const lines=["Phần I. Số học","Câu 1. Số chẵn","*A. Hai","B. Ba","Câu 2. Đúng hay sai?","a) Một [Đúng]","b) Hai [Sai]","c) Ba [Đúng]","d) Bốn [Sai]","Câu 3. Một nửa","Đáp án: 1/2","Lời giải: Chia một cho hai."];
@@ -30,7 +30,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByRole("button",{name:"Xuất bản"}).click();
  await page.getByRole("button",{name:"Xác nhận"}).click();
  const join=await page.getByRole("link",{name:"Liên kết tham gia"}).getAttribute("href");
- const ctx=await browser.newContext({baseURL:"http://127.0.0.1:5191",viewport:{width:390,height:844}});
+ const ctx=await browser.newContext({baseURL:new URL(page.url()).origin,viewport:{width:390,height:844}});
  try{
  const g=await ctx.newPage();await g.goto(join!);
  await g.getByLabel("Tên hiển thị").fill("An Nguyễn");await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();

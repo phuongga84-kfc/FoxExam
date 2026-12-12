@@ -12,3 +12,9 @@ playwright-report/
 !frontend/.env.development
 !frontend/.env.production
 !backend/.env.production.example
+
+# Playwright
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/

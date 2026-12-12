@@ -33,25 +33,77 @@ export const classInput = z
 export const question = z
   .object({
     text: z.string().trim().min(1).max(5000),
-    type: z.enum(["single", "multiple","boolean","short"]),
+    type: z.enum(["single", "multiple", "boolean", "short", "essay"]),
+    topic: z.string().trim().max(120).optional(),
+    essay: z
+      .object({
+        instructions: z.string().max(2000),
+        reference: z.string().max(5000),
+        rubric: z
+          .array(
+            z
+              .object({
+                name: z.string().trim().min(1).max(160),
+                maxScore: z.number().positive().max(1000),
+              })
+              .strict(),
+          )
+          .max(20),
+        allowImage: z.boolean().optional(),
+        ai: z.boolean(),
+        strictness: z.enum(["linh hoạt", "tiêu chuẩn", "nghiêm ngặt"]),
+        limit: z.number().int().min(1).max(12000),
+      })
+      .strict()
+      .optional(),
     options: z.array(z.string().trim().min(1).max(1000)).max(12),
     correct: z.array(z.number().int().min(0)).max(12),
-    accepted: z.array(z.string().trim().min(1).max(160)).min(1).max(20).optional(),
-    scale: z.array(z.number().min(0).max(1)).length(5).refine(a=>a[0]===0 && a[4]===1 && a.every((v,i)=>!i || v>=a[i-1])).optional(),
+    accepted: z
+      .array(z.string().trim().min(1).max(160))
+      .min(1)
+      .max(20)
+      .optional(),
+    scale: z
+      .array(z.number().min(0).max(1))
+      .length(5)
+      .refine(
+        (a) =>
+          a[0] === 0 && a[4] === 1 && a.every((v, i) => !i || v >= a[i - 1]),
+      )
+      .optional(),
     points: z.number().positive().max(1000),
     explanation: z.string().max(5000).default(""),
   })
   .strict()
   .refine(
     (q) =>
+      (q.type === "essay" || !q.essay) &&
       new Set(q.correct).size === q.correct.length &&
       q.correct.every((i) => i < q.options.length) &&
-      (q.type === "short" ? !!q.accepted?.length && !q.options.length && !q.correct.length : q.type === "boolean" ? q.options.length === 4 : q.options.length >= 2 && q.correct.length > 0 && (q.type === "multiple" || q.correct.length === 1)),
+      (q.type === "essay"
+        ? !!q.essay &&
+          !q.correct.length &&
+          !q.options.length &&
+          (!q.essay.ai || !!q.essay.rubric.length) &&
+          (!q.essay.rubric.length ||
+            Math.abs(
+              q.essay.rubric.reduce((n, c) => n + c.maxScore, 0) - q.points,
+            ) < 1e-7) &&
+          new Set(q.essay.rubric.map((c) => c.name)).size ===
+            q.essay.rubric.length
+        : q.type === "short"
+          ? !!q.accepted?.length && !q.options.length && !q.correct.length
+          : q.type === "boolean"
+            ? q.options.length === 4
+            : q.options.length >= 2 &&
+              q.correct.length > 0 &&
+              (q.type === "multiple" || q.correct.length === 1)),
     "Đáp án đúng không hợp lệ",
   );
 export const section = z
   .object({
     title: z.string().trim().min(1).max(200),
+    material: z.string().max(5000).optional(),
     count: z.number().int().min(1).max(200),
     group: z.string().trim().max(80).default(""),
   })
@@ -59,8 +111,9 @@ export const section = z
 export type Section = z.infer<typeof section>;
 export const settings = z
   .object({
-    scoring: z.enum(["weighted","direct"]).optional(),
-    mode: z.enum(["test","practice"]).optional(),
+    scoring: z.enum(["weighted", "direct"]).optional(),
+    essayGrading: z.enum(["teacher", "gemini"]).optional(),
+    mode: z.enum(["test", "practice"]).optional(),
     retryWrong: z.boolean().optional(),
     allowGuest: z.boolean(),
     attemptLimit: z.number().int().min(1).max(100),
@@ -98,9 +151,19 @@ export const examInput = z
   .strict()
   .refine(
     (e) =>
+      e.settings.essayGrading !== "gemini" ||
+      e.questions.every((q) => q.type !== "essay" || !!q.essay?.rubric.length),
+    "Mỗi câu do Gemini chấm cần ít nhất một tiêu chí.",
+  )
+  .refine(
+    (e) =>
+      (e.settings.mode !== "practice" ||
+        !e.questions.some((q) => q.type === "essay")) &&
       (!e.sections.length ||
         e.sections.reduce((n, s) => n + s.count, 0) === e.questions.length) &&
-      (e.settings.scoring !== "direct" || Math.abs(e.questions.reduce((n,q)=>n+q.points,0)-e.maxScore)<0.000001) &&
+      (e.settings.scoring !== "direct" ||
+        Math.abs(e.questions.reduce((n, q) => n + q.points, 0) - e.maxScore) <
+          0.000001) &&
       e.passScore <= e.maxScore &&
       (!e.startAt || !e.endAt || e.startAt < e.endAt) &&
       (e.examType === "class"
@@ -113,7 +176,14 @@ export type Question = z.infer<typeof question>;
 export const answerInput = z
   .object({
     revision: z.number().int().nonnegative(),
-    answers: z.array(z.union([z.array(z.number().int().min(0)).max(12), z.string().max(160)])).max(200),
+    answers: z
+      .array(
+        z.union([
+          z.array(z.number().int().min(0)).max(12),
+          z.string().max(12000),
+        ]),
+      )
+      .max(200),
     flags: z.array(z.number().int().min(0)).max(200),
   })
   .strict();

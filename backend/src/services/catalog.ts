@@ -1,3 +1,4 @@
+import { ImageFile, imageIds } from "./images.js";
 import { Classroom, Exam, Attempt, User } from "../models/index.js";
 import { need, type Actor } from "../utils/http.js";
 import type { ExamInput } from "../validators/domain.js";
@@ -10,7 +11,8 @@ export const myClasses = (a: Actor) =>
     ? { teacherId: a.id }
     : { members: a.id, status: { $ne: "archived" } };
 export async function examScope(a: Actor) {
-  if (a.role === "teacher") return { teacherId: a.id, status:{$ne:"trashed"} };
+  if (a.role === "teacher")
+    return { teacherId: a.id, status: { $ne: "trashed" } };
   const ids = await Classroom.distinct("_id", myClasses(a));
   return {
     status: "published",
@@ -18,6 +20,21 @@ export async function examScope(a: Actor) {
   };
 }
 export async function validateClasses(e: ExamInput, a: Actor) {
+  const sources = [
+    ...e.sections.map((s) => s.material ?? ""),
+    ...e.questions.flatMap((q) => [q.text, q.explanation, ...q.options]),
+  ];
+  const ids = [...new Set(sources.flatMap(imageIds))];
+  need(
+    !ids.length ||
+      (await ImageFile.countDocuments({
+        _id: { $in: ids },
+        owner: a.id,
+        attemptId: null,
+      })) === ids.length,
+    400,
+    "Ảnh không thuộc giáo viên",
+  );
   need(
     (await Classroom.countDocuments({
       _id: { $in: e.classIds },

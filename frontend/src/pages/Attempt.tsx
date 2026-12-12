@@ -1,14 +1,15 @@
+import { RichText } from "../components/RichText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
-import {useQuery} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Clock3, UserRound, ClipboardList } from "lucide-react";
-import { api, useData, message, toast } from "../services/api";
+import { api, task, get, message, toast } from "../services/api";
 import { Head, Logo, State, Confirm, date } from "../components/ui";
 import { Ranking } from "../components/ExamReports";
 import { questionPosition } from "../components/sections";
-import {PracticeRoom} from "../components/PracticeRoom";
-import type { Answer,Run, Result } from "../types";
+import { PracticeRoom } from "../components/PracticeRoom";
+import type { Answer, Run, Result } from "../types";
 import { QuestionSheet } from "../components/QuestionSheet";
 import "../exam-room.css";
 type Draft = Pick<Run, "answers" | "flags" | "revision">;
@@ -31,34 +32,55 @@ function restore(run: Run): Draft {
 export function AttemptPage() {
   const { id } = useParams(),
     q = useQuery<Run>({
-      queryKey:["/attempts/"+id],
-      networkMode:"always",
-      retry:(count,error)=>!(axios.isAxiosError(error) && error.response?.status===404) && count<1,
-      queryFn:async()=>{
-        const key="fox-practice-paper-"+id;
-        try{
-          const {data}=await api.get<Run>("/attempts/"+id);
+      queryKey: ["/attempts/" + id],
+      networkMode: "always",
+      retry: (count, error) =>
+        !(axios.isAxiosError(error) && error.response?.status === 404) &&
+        count < 1,
+      queryFn: async () => {
+        const key = "fox-practice-paper-" + id;
+        try {
+          const { data } = await api.get<Run>("/attempts/" + id);
           sessionStorage.removeItem(key);
-          if(data.practiceSync && (data.status==="active" || data.retryWrong)){
-            try{sessionStorage.setItem(key,JSON.stringify(data))}catch{/* Large papers can exceed tab storage. */}
+          if (
+            data.practiceSync &&
+            (data.status === "active" || data.retryWrong)
+          ) {
+            try {
+              sessionStorage.setItem(key, JSON.stringify(data));
+            } catch {
+              /* Large papers can exceed tab storage. */
+            }
           }
           return data;
-        }catch(e){
-          if(axios.isAxiosError(e) && !e.response){
-            const saved=sessionStorage.getItem(key);
-            if(saved)return JSON.parse(saved) as Run;
+        } catch (e) {
+          if (axios.isAxiosError(e) && !e.response) {
+            const saved = sessionStorage.getItem(key);
+            if (saved) return JSON.parse(saved) as Run;
           }
           throw e;
         }
       },
     });
-  if(axios.isAxiosError(q.error) && q.error.response?.status===404){
-    return <main className="room"><h1>Không tìm thấy lượt làm bài trong phiên này</h1>
-      <p>Hãy mở lại liên kết tham gia bằng trình duyệt và tài khoản đã dùng để bắt đầu bài. Nếu làm bài với tư cách khách, hãy dùng lại phiên khách ban đầu.</p>
-      <Link to="/">Về FoxExam</Link></main>;
+  if (axios.isAxiosError(q.error) && q.error.response?.status === 404) {
+    return (
+      <main className="room">
+        <h1>Không tìm thấy lượt làm bài trong phiên này</h1>
+        <p>
+          Hãy mở lại liên kết tham gia bằng trình duyệt và tài khoản đã dùng để
+          bắt đầu bài. Nếu làm bài với tư cách khách, hãy dùng lại phiên khách
+          ban đầu.
+        </p>
+        <Link to="/">Về FoxExam</Link>
+      </main>
+    );
   }
   return q.data ? (
-    q.data.practice?<PracticeRoom key={id} run={q.data}/>:<Room key={id} run={q.data} />
+    q.data.practice ? (
+      <PracticeRoom key={id} run={q.data} />
+    ) : (
+      <Room key={id} run={q.data} />
+    )
   ) : (
     <State loading={q.isLoading} error={q.error} retry={q.refetch} />
   );
@@ -142,7 +164,17 @@ function Room({ run }: { run: Run }) {
       if (ending.current) return;
       ending.current = true;
       try {
-        if (!expired && run.questions.some((q,i)=>q.type==="boolean" && ref.current.answers[i].length!==4) && !window.confirm("Còn câu Đúng/Sai chưa đánh giá đủ bốn ý. Nộp bài ngay?"))return;
+        if (
+          !expired &&
+          run.questions.some(
+            (q, i) =>
+              q.type === "boolean" && ref.current.answers[i].length !== 4,
+          ) &&
+          !window.confirm(
+            "Còn câu Đúng/Sai chưa đánh giá đủ bốn ý. Nộp bài ngay?",
+          )
+        )
+          return;
         if (!expired) await flush();
         await api.post(path + "/submit");
         localStorage.removeItem(key);
@@ -164,7 +196,7 @@ function Room({ run }: { run: Run }) {
   }, [left === 0, submit, run.status]);
   const answer = useCallback(
     (n: number, next: Answer) => {
-      const draft=ref.current;
+      const draft = ref.current;
       edit({
         ...draft,
         answers: draft.answers.map((a, j) => (j === n ? next : a)),
@@ -238,9 +270,26 @@ function Room({ run }: { run: Run }) {
     </main>
   );
 }
+const gradingLabels = {
+  grading: "Gemini đang chấm bài",
+  failed:
+    "Gemini chưa chấm được. Giáo viên có thể chạy lại hoặc chấm thủ công.",
+  reviewing: "Chờ giáo viên duyệt điểm",
+  gemini: "Gemini đã chấm",
+  teacher: "Chờ giáo viên chấm",
+};
 export function ResultPage() {
   const { id } = useParams(),
-    q = useData<Result>("/attempts/" + id + "/result"),
+    path = "/attempts/" + id + "/result",
+    q = useQuery<Result>({
+      queryKey: [path],
+      queryFn: () => get<Result>(path),
+      refetchOnMount: "always",
+      refetchInterval: (query) =>
+        query.state.data?.essays?.some((e) => e.status === "pending")
+          ? 5000
+          : false,
+    }),
     r = q.data;
   if (!r) return <State loading={q.isLoading} error={q.error} />;
   return (
@@ -267,7 +316,49 @@ export function ResultPage() {
           giây
         </p>
       </section>
-      {r.retryWrong && !!r.reviewIndices?.length && <Link className="button" to={"/attempt/"+id+"?review=1"}>Luyện lại câu sai ({r.reviewIndices.length})</Link>}
+      {!!r.sectionScores?.length && (
+        <section className="panel">
+          <h2>Điểm từng phần</h2>
+          {r.sectionScores.map((s, i) => (
+            <p key={i}>
+              {s.title} ·{" "}
+              {s.score === undefined
+                ? "Chờ chấm"
+                : s.score + " / " + s.maxScore}
+            </p>
+          ))}
+        </section>
+      )}
+      {r.essays?.length ? (
+        <section className="panel">
+          <h2>Điểm tự luận</h2>
+          {r.essays.some((e) => e.status === "pending") ? (
+            <p>Điểm tạm tính · Chưa đủ điểm để tính tổng</p>
+          ) : (
+            <p>
+              {r.score === undefined ? "Chưa công bố điểm" : "Điểm chính thức"}
+            </p>
+          )}
+          {r.objectivePoints !== undefined && (
+            <p>Điểm phần khách quan (điểm gốc): {r.objectivePoints}</p>
+          )}
+          {r.essays.map((e) => (
+            <p key={e.index}>
+              Câu {e.index + 1} ·{" "}
+              {e.status === "finalized" && e.grading === "teacher"
+                ? "Giáo viên đã chấm"
+                : gradingLabels[e.grading]}{" "}
+              {e.finalScore !== undefined && " · " + e.finalScore + " điểm"}{" "}
+              {e.feedback && <RichText value={e.feedback} />}
+            </p>
+          ))}
+        </section>
+      ) : null}
+      {r.retryWrong && !!r.reviewIndices?.length && (
+        <Link className="button" to={"/attempt/" + id + "?review=1"}>
+          Luyện lại câu sai ({r.reviewIndices.length})
+        </Link>
+      )}
       {r.canRank && (
         <details className="panel">
           <summary>Bảng xếp hạng đề thi</summary>
@@ -280,13 +371,63 @@ export function ResultPage() {
             {questionPosition(r, i).first && (
               <small>{questionPosition(r, i).heading}</small>
             )}
-            {questionPosition(r, i).number}. {q.text}
+            {questionPosition(r, i).number}. <RichText value={q.text} />
           </h2>
-          <p>Đã chọn {typeof q.answer==="string"?q.answer:q.answer.map(n=>q.type==="boolean"?q.options[Math.floor(n/2)]+": "+(n%2?"Đúng":"Sai"):q.options[n]).join(", ") || "—"}</p>
-          {q.correct && (
-            <p>Đáp án đúng {q.accepted?.join(" | ") ?? (q.type==="boolean"?q.options.map((v,i)=>v+": "+(q.correct!.includes(i)?"Đúng":"Sai")):q.correct.map(n=>q.options[n])).join(", ")}</p>
+          {questionPosition(r, i).first && (
+            <RichText value={questionPosition(r, i).material ?? ""} />
           )}
-          {q.explanation && <p>{q.explanation}</p>}
+          <p>
+            {q.type === "essay" ? "Bài làm" : "Đã chọn"}{" "}
+            <RichText
+              value={
+                typeof q.answer === "string"
+                  ? q.answer
+                  : q.answer
+                      .map((n) =>
+                        q.type === "boolean"
+                          ? q.options[Math.floor(n / 2)] +
+                            ": " +
+                            (n % 2 ? "Đúng" : "Sai")
+                          : q.options[n],
+                      )
+                      .join(", ") || "—"
+              }
+            />
+          </p>
+          {q.type !== "essay" && q.correct && (
+            <p>
+              Đáp án đúng{" "}
+              <RichText
+                value={
+                  q.accepted?.join(" | ") ??
+                  (q.type === "boolean"
+                    ? q.options.map(
+                        (v, i) =>
+                          v + ": " + (q.correct!.includes(i) ? "Đúng" : "Sai"),
+                      )
+                    : q.correct.map((n) => q.options[n])
+                  ).join(", ")
+                }
+              />
+            </p>
+          )}
+          {q.bookmarkable && (
+            <button
+              onClick={() =>
+                task(
+                  () => api.post("/bookmarks/" + id, { index: i }),
+                  "Đã lưu vào sổ tay",
+                )
+              }
+            >
+              Lưu câu sai
+            </button>
+          )}
+          {q.explanation && (
+            <p>
+              <RichText value={q.explanation} />
+            </p>
+          )}
         </section>
       ))}
       <Link to="/">Về FoxExam</Link>

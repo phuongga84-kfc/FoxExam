@@ -7,6 +7,7 @@ import {
   Route,
   Link,
   Navigate,
+  Outlet,
 } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cache, refresh, session } from "./services/api";
@@ -21,23 +22,47 @@ const Auth = lazy(() =>
 const Join = lazy(() =>
   import("./pages/Public").then((m) => ({ default: m.Join })),
 );
+const History = lazy(() =>
+  import("./pages/Learning").then((m) => ({ default: m.History })),
+);
+const Analytics = lazy(() =>
+  import("./pages/Learning").then((m) => ({ default: m.Analytics })),
+);
+const Notebook = lazy(() =>
+  import("./pages/Learning").then((m) => ({ default: m.Notebook })),
+);
+const Essays = lazy(() =>
+  import("./pages/Essays").then((m) => ({ default: m.Essays })),
+);
+const EssayDetail = lazy(() =>
+  import("./pages/Essays").then((m) => ({ default: m.EssayDetail })),
+);
 import { Dashboard } from "./pages/Dashboard";
 import { Classes, ClassDetail, Exams, ExamDetail } from "./pages/Catalog";
 const Editor = lazy(() =>
   import("./pages/Editor").then((m) => ({ default: m.Editor })),
 );
-import { AttemptPage, ResultPage } from "./pages/Attempt";
+const AttemptPage = lazy(() =>
+  import("./pages/Attempt").then((m) => ({ default: m.AttemptPage })),
+);
+const ResultPage = lazy(() =>
+  import("./pages/Attempt").then((m) => ({ default: m.ResultPage })),
+);
 import { Results } from "./pages/Account";
 import { Account, Verify, ForgotPassword } from "./pages/Profile";
 import "./styles.css";
-document.documentElement.classList.toggle(
-  "dark",
-  localStorage.getItem("fox-theme") === "dark",
-);
+import "./workspace.css";
 await refresh().catch(() => {});
 function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
+}
+function StudentGuard() {
+  return session((s) => s.user?.role) === "student" ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/app" replace />
+  );
 }
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -58,8 +83,15 @@ const router = createBrowserRouter(
         <Route path="exams" element={<Exams />} />
         <Route path="exams/:id" element={<ExamDetail />} />
         <Route path="results" element={<Results />} />
+        <Route element={<StudentGuard />}>
+          <Route path="history" element={<History />} />
+          <Route path="analytics" element={<Analytics />} />
+          <Route path="bookmarks" element={<Notebook />} />
+        </Route>
         <Route path="account" element={<Account />} />
         <Route element={<Guard />}>
+          <Route path="essays" element={<Essays />} />
+          <Route path="essays/:id" element={<EssayDetail />} />
           <Route path="exams/new" element={<Editor />} />
           <Route path="exams/:id/edit" element={<Editor />} />
           <Route path="statistics" element={<Dashboard stats />} />

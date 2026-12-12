@@ -1,0 +1,25 @@
+{
+  "run": "FOXTEST-d9dbf1ae",
+  "dbRows": 20,
+  "excelRows": 20,
+  "average": 3.8335,
+  "distribution": [
+    {
+      "_id": 0,
+      "count": 8
+    },
+    {
+      "_id": 1,
+      "count": 4
+    },
+    {
+      "_id": 3,
+      "count": 5
+    },
+    {
+      "_id": 4,
+      "count": 3
+    }
+  ],
+  "completion": 100
+}

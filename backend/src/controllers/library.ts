@@ -113,7 +113,7 @@ export const leaderboard = action(async (req) => {
         (await Attempt.exists({
           examId,
           actor: forActor(req),
-          status: "submitted", "settings.mode":{$ne:"practice"},
+          status: "submitted", score:{$type:"number"}, "settings.mode":{$ne:"practice"},
           "settings.showScore": true,
         })),
       403,
@@ -124,7 +124,7 @@ export const leaderboard = action(async (req) => {
     {
       $match: {
         examId,
-        status: "submitted", "settings.mode":{$ne:"practice"},
+        status: "submitted", score:{$type:"number"}, "settings.mode":{$ne:"practice"},
         ...(owner ? {} : { "settings.showScore": true }),
       },
     },

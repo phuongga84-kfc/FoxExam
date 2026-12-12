@@ -1,3 +1,4 @@
+import {RichText} from "../components/RichText";
 import {useEffect,useRef,useState} from "react";
 import {practiceFeedback} from "../../../backend/src/services/grading";
 import axios from "axios";
@@ -147,9 +148,9 @@ export function PracticeRoom({run}:{run:Run}){
  if(!q)return <Link to={result}>Xem kết quả</Link>;
  return <main className="exam-room"><header className="exam-toolbar"><div className="exam-toolbar-inner"><Logo/><strong>{run.name}</strong>{!review&&<time className="exam-clock" data-urgent={remaining<300}>{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,"0")}</time>}</div></header>
  <div className="practice-body"><small>{review?"Ôn lại câu sai":"Luyện tập"} · {run.title}</small><progress max={indices.length} value={cursor+1} aria-label="Tiến độ luyện tập"/>
- <section className="exam-question"><small>{questionPosition(run,index).heading}</small><header><strong>Câu {questionPosition(run,index).number}</strong><span>{cursor+1} / {indices.length}</span></header><h2>{q.text}</h2>
+ <section className="exam-question"><small>{questionPosition(run,index).heading}</small><header><strong>Câu {questionPosition(run,index).number}</strong><span>{cursor+1} / {indices.length}</span></header><RichText value={questionPosition(run,index).material??""}/><h2><RichText value={q.text}/></h2>
  <AnswerInput q={q} n={index} answer={answer} disabled={busy||!!feedback} onChange={setAnswer}/></section>
- {feedback&&<section role="status" className="panel"><h2>{feedback.correct?"Chính xác!":"Chưa chính xác"}</h2><p>Đáp án: {feedback.key.join(" · ")}</p><p>{feedback.explanation}</p></section>}
+ {feedback&&<section role="status" className="panel"><h2>{feedback.correct?"Chính xác!":"Chưa chính xác"}</h2><p>Đáp án: <RichText value={feedback.key.join(" · ")}/></p><p><RichText value={feedback.explanation}/></p></section>}
  {error&&<p role="alert">{error}</p>}
  <div className="actions">{!feedback?<><button disabled={busy} onClick={()=>act("skip")}>Bỏ qua</button><button className="primary" disabled={busy||!complete(q,answer)} onClick={()=>act("check")}>Kiểm tra</button></>:<>{!feedback.correct&&<button disabled={busy} onClick={()=>{show(null);setAnswer(q.type==="short"?"":[])}}>Thử lại</button>}<button className="primary" disabled={busy} onClick={()=>act("next")}>{cursor+1===indices.length?"Hoàn thành":"Câu tiếp theo"}</button></>}</div></div></main>
 }

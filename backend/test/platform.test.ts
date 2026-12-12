@@ -195,6 +195,7 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     await request(app).get(run).auth(student, { type: "bearer" }).expect(200)
   ).body;
   assert.equal(data.questions[0].correct, undefined);
+  await request(app).patch(run + "/answers").auth(student, {type:"bearer"}).send({revision:0,answers:[[0]],flags:[],score:10}).expect(400);
   await request(app)
     .patch(run + "/answers")
     .auth(student, { type: "bearer" })
@@ -216,6 +217,10 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
       .expect(200)
   ).body;
   assert.equal(result.score, 10);
+  await request(app).post(run + "/submit").auth(student,{type:"bearer"}).expect(200);
+  const repeated=await request(app).get(run + "/result").auth(student,{type:"bearer"}).expect(200);
+  assert.equal(repeated.body.submittedAt,result.submittedAt);
+  assert.equal(repeated.body.score,result.score);
   assert.equal(result.questions[0].correct, undefined);
   await request(app)
     .get(run + "/result")

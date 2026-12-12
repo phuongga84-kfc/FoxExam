@@ -11,7 +11,7 @@ app.disable("x-powered-by");
 app.use(
   helmet(),
   cors({ origin: env.WEB_ORIGIN, credentials: true }),
-  express.json({ limit: "1mb" }),
+
   cookieParser(),
 );
 app.use((req, _res, next) => {
@@ -25,6 +25,8 @@ app.use((req, _res, next) => {
   next();
 });
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.use("/api/attempts/:id/answers",express.json({limit:"12mb"}));
+app.use(express.json({limit:"1mb"}));
 app.use("/api", api);
 app.use((_req, _res, next) =>
   next(new HttpError(404, "Đường dẫn không tồn tại")),

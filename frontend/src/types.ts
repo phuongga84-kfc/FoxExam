@@ -27,7 +27,9 @@ export type Row = {
 export type Page<T> = { items: T[]; total: number };
 export type Question = {
   text: string;
-  type: "single" | "multiple" | "boolean" | "short";
+  type: "single" | "multiple" | "boolean" | "short" | "essay";
+  topic?:string;
+  essay?:{instructions:string;reference:string;rubric:{name:string;maxScore:number}[];strictness:"linh hoạt"|"tiêu chuẩn"|"nghiêm ngặt";ai:boolean;allowImage?:boolean;limit:number};
   accepted?:string[];
   scale?:number[];
   options: string[];
@@ -35,9 +37,9 @@ export type Question = {
   points: number;
   explanation: string;
 };
-export type Section = { title: string; count: number; group: string };
+export type Section = { title: string; material?:string; count: number; group: string };
 export type SectionView = {
-  sections?: Pick<Section, "title" | "count">[];
+  sections?: Pick<Section, "title" | "count" | "material">[];
   restartNumbers?: boolean;
 };
 export type Exam = {
@@ -66,6 +68,7 @@ export type Exam = {
   participants: number;
   questions: Question[];
   settings: {
+    essayGrading?:"teacher"|"gemini";
     scoring?:"weighted"|"direct"; mode?:"test"|"practice"; retryWrong?:boolean;
     sectionOrder?: "fixed" | "all" | "group";
     hideSections?: boolean;
@@ -115,13 +118,15 @@ export type Run = SectionView & {
   feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceSync?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
   answers: Answer[];
   flags: number[];
-  questions: (Pick<Question, "text" | "options" | "type" | "points"> & {grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">})[];
+  questions: (Pick<Question, "text" | "options" | "type" | "points"> & {instructions?:string;allowImage?:boolean;limit?:number;grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">})[];
 };
 export type Result = Row &
   SectionView & {
     examId: string;
     retryWrong?:boolean;
     reviewIndices?:number[];
+    sectionScores?:{title:string;maxScore:number;score?:number}[];
+    essays?:{index:number;status:string;grading:"teacher"|"gemini"|"grading"|"failed"|"reviewing";finalScore?:number;feedback?:string}[]; objectivePoints?:number;
     canRank: boolean;
     correctCount?: number;
     wrongCount?: number;
@@ -130,7 +135,7 @@ export type Result = Row &
       text: string;
       options: string[];
       type:Question["type"]; accepted?:string[];
-      answer: Answer;
+      bookmarkable?:boolean;answer: Answer;
       correct?: number[];
       explanation?: string;
     }[];

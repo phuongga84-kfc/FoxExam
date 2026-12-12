@@ -81,6 +81,11 @@ function Form({ exam: e }: { exam?: Exam }) {
     [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? false),
     [busy, wait] = useState(false);
   const [title,setTitle]=useState(e?.title??""), [mode,setMode]=useState(e?.settings.mode??"test"), [direct,setDirect]=useState(e?.settings.scoring==="direct");
+  const hasEssays=questions.some(q=>q.type==="essay");
+  const legacyGrading=!!e && !e.settings.essayGrading && e.questions.some(q=>q.essay?.ai);
+  const [essayGrading,setEssayGrading]=useState<"teacher"|"gemini"|"legacy">(
+    e?.settings.essayGrading ?? (legacyGrading?"legacy":"teacher")
+  );
   const [weightedMax,setWeightedMax]=useState(String(e?.maxScore??10));
   const [duration, setDuration] = useState(String(e?.duration ?? 45));
   const [wordWarnings, setWordWarnings] = useState<string[]>([]);
@@ -138,6 +143,14 @@ function Form({ exam: e }: { exam?: Exam }) {
   function advance() {
     if (step === 0) {
       try {
+        for (const [index, q] of questions.entries()) {
+          if (q.type !== "essay" || !q.essay) continue;
+          const rubric = q.essay.rubric;
+          if ((q.essay.ai && !rubric.length) ||
+              rubric.some(c => !c.name.trim() || c.maxScore <= 0) ||
+              (rubric.length && Math.abs(rubric.reduce((sum,c) => sum+c.maxScore,0)-q.points)>1e-7))
+            throw Error("Câu "+(index+1)+": kiểm tra tên tiêu chí và tổng điểm rubric.");
+        }
         parsePaper(formatPaper(questions, sections));
       } catch (error) {
         reportCard((error as Error).message);
@@ -193,6 +206,16 @@ function Form({ exam: e }: { exam?: Exam }) {
             return;
           }
           if (!ev.currentTarget.reportValidity()) return;
+          if(essayGrading==="gemini" && questions.some(q=>q.type==="essay" && !q.essay?.rubric.length)){
+            reportCard("Mỗi câu do Gemini chấm cần ít nhất một tiêu chí.");
+            go(0);
+            return;
+          }
+          if(mode==="practice" && questions.some(q=>q.type==="essay")){
+            reportCard("Câu tự luận cần chế độ kiểm tra để giáo viên duyệt điểm.");
+            go(0);
+            return;
+          }
           wait(true);
           const form = ev.currentTarget,
             f = new FormData(form),
@@ -220,6 +243,7 @@ function Form({ exam: e }: { exam?: Exam }) {
                 Object.keys(names).map((k) => [k, f.has(k)]),
               ),
               allowGuest: type === "public" && allowGuest,
+              essayGrading:hasEssays && essayGrading!=="legacy"?essayGrading:undefined,
               scoring:direct?"direct":"weighted",mode,retryWrong:mode==="practice" && f.has("retryWrong"),
               shuffleQuestions: mixQ,
               shuffleAnswers: mixA,
@@ -230,7 +254,7 @@ function Form({ exam: e }: { exam?: Exam }) {
               attemptLimit: num("attemptLimit"),
             },
             sections,
-            questions,
+            questions:essayGrading==="legacy"?questions:questions.map(q=>q.essay?{...q,essay:{...q.essay,ai:essayGrading==="gemini"}}:q),
           };
           await task(async () => {
             const r = e
@@ -453,6 +477,13 @@ function Form({ exam: e }: { exam?: Exam }) {
           <section className="panel">
             <h2>Loại cấu hình</h2><label>Chế độ<select name="mode" value={mode} onChange={ev=>setMode(ev.target.value as typeof mode)}><option value="test">Kiểm tra</option><option value="practice">Luyện tập</option></select></label>
             <p>{mode==="practice"?"Học sinh kiểm tra từng câu và nhận lời giải. Điểm ghi nhận theo lần trả lời đầu tiên.":"Học sinh nộp toàn bộ bài trước khi xem kết quả."}</p>
+            {hasEssays && mode==="test" && <fieldset className="essay-grading">
+              <legend>Chấm tự luận</legend>
+              <label className="check"><input type="radio" name="essayGrading" checked={essayGrading==="teacher"} onChange={()=>setEssayGrading("teacher")}/>Giáo viên chấm</label>
+              <label className="check"><input type="radio" name="essayGrading" checked={essayGrading==="gemini"} onChange={()=>setEssayGrading("gemini")}/>Gemini chấm tự động</label>
+              {legacyGrading && <label className="check"><input type="radio" name="essayGrading" checked={essayGrading==="legacy"} onChange={()=>setEssayGrading("legacy")}/>Giữ thiết lập cũ · Giáo viên duyệt đề xuất</label>}
+              <small>{essayGrading==="gemini"?"Gemini chấm tất cả câu tự luận theo thang điểm và tự chốt điểm. Học sinh xem điểm khi bật Công bố điểm.":"Giáo viên xác nhận điểm từng câu sau khi học sinh nộp bài."}</small>
+            </fieldset>}
             {mode==="practice"&&<label className="check"><input name="retryWrong" type="checkbox" defaultChecked={e?.settings.retryWrong}/>Luyện lại câu sai hoặc bỏ qua sau khi hoàn thành</label>}
           </section><section className="panel"><h2>Quyền tham gia</h2>{" "}
             <p>Đề theo lớp dành cho thành viên đã đăng nhập. Đề tự do cho phép tham gia qua liên kết hoặc mã đề.</p><label>
@@ -461,7 +492,6 @@ function Form({ exam: e }: { exam?: Exam }) {
                 value={type}
                 onChange={(ev) => {
                   setType(ev.target.value as Exam["examType"]);
-                  allow(true);
                   mark(true);
                 }}
               >
@@ -494,14 +524,14 @@ function Form({ exam: e }: { exam?: Exam }) {
               </label>
             )}
             <State error={classes.error} />
-            {type === "public" && !allowGuest && (
+            {type === "public" && (
               <label className="check">
                 <input
                   type="checkbox"
                   name="allowGuest"
-                  checked={false}
-                  onChange={() => {
-                    allow(true);
+                  checked={allowGuest}
+                  onChange={(event) => {
+                    allow(event.target.checked);
                     mark(true);
                   }}
                 />

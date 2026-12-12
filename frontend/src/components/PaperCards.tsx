@@ -1,3 +1,4 @@
+import { ContentTools } from "./RichText";
 import { QuestionCards } from "./QuestionCards";
 import { blocksFor, roman } from "./sections";
 import type { Question, Section } from "../types";
@@ -18,7 +19,7 @@ export function PaperCards({
       next.flatMap((s) => s.items),
       next.map((s) => ({
         title: s.title,
-        group: s.group,
+        material:s.material,group: s.group,
         count: s.items.length,
       })),
     );
@@ -90,6 +91,8 @@ export function PaperCards({
                     }
                   />
                 </label>
+                <label>Tư liệu chung<textarea value={s.material??""} onChange={e=>commit(blocks.map((b,j)=>i===j?{...b,material:e.target.value}:b))}/></label>
+                <ContentTools value={s.material??""} set={material=>commit(blocks.map((b,j)=>i===j?{...b,material}:b))}/>
                 <div className="actions">
                   <button type="button" disabled={!i} onClick={() => shift(-1)}>
                     Đưa phần lên

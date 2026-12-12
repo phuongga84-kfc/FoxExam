@@ -49,7 +49,7 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await page.goto("/app/exams/new");
-  const file = page.locator('input[type="file"]');
+  const file = page.locator('input[accept=".docx"]');
   const source = page.getByRole("textbox", { name: "Văn bản đề thi" });
 
   if (process.env.FOX_WORD_ORIGINAL) {

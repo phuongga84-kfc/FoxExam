@@ -25,8 +25,12 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await page.goto("/");
   await expect(page).toHaveURL(/\/app$/);
   await page.getByRole("link", { name: "Lớp học", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo lớp học", exact: true }).click();
   await page.getByLabel("Tên lớp").fill("Lớp Đại số");
-  await page.getByRole("button", { name: "Tạo lớp" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Tạo lớp" })
+    .click();
   await page.getByRole("link", { name: "Lớp Đại số" }).click();
   const code = (await page.locator("code").textContent())!;
   await page.goto("/app/exams/new");
@@ -76,7 +80,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await expect(page.getByText("Đang diễn ra", { exact: true })).toBeVisible();
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    baseURL: "http://127.0.0.1:5191",
+    baseURL: new URL(page.url()).origin,
   });
   const learner = await ctx.newPage();
   await learner.goto("/register");
@@ -131,5 +135,53 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
     learner.getByRole("heading", { name: "10 / 10 điểm" }),
   ).toBeVisible();
   await checkTheme(learner, ".panel");
+  await page.goto("/app/results");
+  await expect(page.locator(".results tbody")).toContainText("10 / 10");
+  await page.goto("/app/statistics");
+  await expect(page.locator(".donut")).toContainText("1");
+  await page.getByLabel("Phạm vi").selectOption("classes");
+  await page
+    .locator('select[name="scope"]')
+    .selectOption({ label: "Lớp Đại số" });
+  await expect(page.locator(".report-number").first()).toHaveText("100%");
+  await page.goto("/app");
+  await expect(page.locator(".plot .column").last()).toHaveAttribute(
+    "aria-label",
+    /1 lượt/,
+  );
+  await page.screenshot({
+    path: test.info().outputPath("teacher-dashboard.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.goto("/app/classes");
+  await expect(
+    page.locator(".class-counts article").last().locator("b .sr-only"),
+  ).toHaveText("1");
+  await page.screenshot({
+    path: test.info().outputPath("classes.png"),
+    animations: "disabled",
+    fullPage: true,
+  });
+  await page.getByRole("link", { name: "Lớp Đại số", exact: true }).click();
+  await expect(page.locator(".room-insights .donut")).toContainText("1");
+  await page.getByRole("button", { name: "Chỉnh sửa lớp" }).click();
+  await expect(page.getByLabel("Tên lớp")).toHaveValue("Lớp Đại số");
+  await page.keyboard.press("Escape");
+  for (const width of [1440, 768, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: width === 320 ? "dark" : "light" });
+    await expect(page.locator(".room-lists")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath("class-" + width + ".png"),
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
   await ctx.close();
 });

@@ -12,10 +12,14 @@
     "test": "npm run test -w backend",
     "test:e2e": "playwright test",
     "setup": "node scripts/setup.mjs",
-    "mongo:local": "node scripts/local-mongo.mjs"
+    "mongo:local": "node scripts/local-mongo.mjs",
+    "test:qa": "playwright test --config=playwright.qa.config.ts",
+    "test:all": "npm test && npm run test:e2e && npm run test:qa"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
     "concurrently": "^9.1.0",
     "prettier": "^3.10.1"
   }

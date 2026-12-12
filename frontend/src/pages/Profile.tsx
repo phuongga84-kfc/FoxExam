@@ -1,3 +1,4 @@
+import { Themes, ActivityPreference } from "../components/Workspace";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -54,6 +55,8 @@ function useSubmission() {
 export function Account() {
   const u = session((s) => s.user)!;
   const nav = useNavigate();
+  const [shown, reveal] = useState(false),
+    [strength, rate] = useState("");
   const [pending, setPending] = useState("");
   const [changeForm, showChange] = useState(false);
   const profile = useSubmission(),
@@ -141,6 +144,14 @@ export function Account() {
           </div>
         </section>
       )}
+      <section className="panel preferences">
+        <div>
+          <h2>Giao diện</h2>
+          <small>Lưu trên thiết bị này</small>
+        </div>
+        <Themes />
+      </section>
+      <ActivityPreference />
       <div className="profile-grid">
         <section className="panel profile-card">
           <div className="profile-card-title">
@@ -197,7 +208,7 @@ export function Account() {
               className="primary"
               disabled={profile.busy || !u.emailVerified}
             >
-              Lưu hồ sơ
+              {profile.busy ? "Đang lưu…" : "Lưu hồ sơ"}
             </button>
           </form>
           {u.emailVerified && (
@@ -263,7 +274,7 @@ export function Account() {
             <label>
               Mật khẩu hiện tại
               <input
-                type="password"
+                type={shown ? "text" : "password"}
                 name="currentPassword"
                 autoComplete="current-password"
                 required
@@ -273,20 +284,42 @@ export function Account() {
             <label>
               Mật khẩu mới
               <input
-                type="password"
+                type={shown ? "text" : "password"}
                 name="password"
+                onChange={(e) =>
+                  rate(
+                    e.target.value.length < 10
+                      ? "Chưa đủ 10 ký tự"
+                      : e.target.value.length >= 14 &&
+                          /\d/.test(e.target.value) &&
+                          /[^a-z0-9]/i.test(e.target.value)
+                        ? "Mạnh"
+                        : "Trung bình",
+                  )
+                }
                 autoComplete="new-password"
                 minLength={10}
                 required
                 disabled={!u.emailVerified}
               />
             </label>
+            <label className="reveal">
+              <input
+                type="checkbox"
+                checked={shown}
+                onChange={(e) => reveal(e.target.checked)}
+              />
+              Hiện mật khẩu
+            </label>
+            {strength && (
+              <p aria-live="polite">Độ mạnh ước tính · {strength}</p>
+            )}
             {password.error && <p role="alert">{password.error}</p>}
             <button
               className="primary"
               disabled={password.busy || !u.emailVerified}
             >
-              Đổi mật khẩu
+              {password.busy ? "Đang cập nhật…" : "Đổi mật khẩu"}
             </button>
           </form>
         </section>

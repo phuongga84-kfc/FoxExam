@@ -1,3 +1,4 @@
+import {RichText} from "../components/RichText";
 import { questionPosition } from "./sections";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import {AnswerInput,complete} from "./AnswerInput";
@@ -148,6 +149,7 @@ export const QuestionSheet = memo(function QuestionSheet({
             {positions[n].first && positions[n].heading && (
               <h2 className="exam-section-title">{positions[n].heading}</h2>
             )}
+            {positions[n].first && <RichText value={positions[n].material??""}/>}
             <header>
               <strong>
                 Câu {String(positions[n].number).padStart(2, "0")}
@@ -162,7 +164,7 @@ export const QuestionSheet = memo(function QuestionSheet({
                 <Flag size={16} />
               </button>
             </header>
-            <h2 id={"exam-title-" + n}>{q.text}</h2>
+            <h2 id={"exam-title-" + n}><RichText value={q.text}/></h2>
             <AnswerInput q={q} n={n} answer={answers[n]} disabled={disabled} onChange={a=>onAnswer(n,a)}/>
           </section>
         ))}

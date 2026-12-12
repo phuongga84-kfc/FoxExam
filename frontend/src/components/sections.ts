@@ -35,6 +35,7 @@ export function formatPaper(questions: Question[], sections: Section[]) {
       [
         "Phần " + roman(i + 1) + ". " + s.title,
         ...(s.group ? ["Bộ: " + s.group] : []),
+        ...(s.material?["Tư liệu: "+JSON.stringify(s.material)]:[]),
         formatQuestions(s.items),
       ].join("\n"),
     )
@@ -63,11 +64,13 @@ export function parsePaper(source: string) {
       group = lines[start++].slice(3).trim();
       if (group.length > 80) throw Error("Tên bộ tối đa 80 ký tự.");
     }
+    let material:string|undefined;
+    if(lines[start]?.startsWith("Tư liệu: ")){material=JSON.parse(lines[start++].slice(8));if(typeof material!=="string")throw Error("Tư liệu không hợp lệ")}
     try {
       const items = parseQuestions(
         lines.slice(start, heads[i + 1]?.line ?? lines.length).join("\n"),
       );
-      sections.push({ title: h.title, count: items.length, group });
+      sections.push({ title: h.title, count: items.length, group,...(material?{material}:{}) });
       questions.push(...items);
     } catch (err) {
       throw Error(
@@ -90,7 +93,7 @@ export function questionPosition(view: SectionView, i: number) {
     if (i < offset + s.count)
       return {
         heading: s.title ? "Phần " + roman(index + 1) + ". " + s.title : "",
-        first: i === offset,
+        material:s.material, first: i === offset,
         number: view.restartNumbers ? i - offset + 1 : i + 1,
         part: roman(index + 1),
       };

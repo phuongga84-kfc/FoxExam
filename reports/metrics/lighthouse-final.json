@@ -1,0 +1,39 @@
+{
+  "version": "13.8.0",
+  "settings": {
+    "formFactor": "mobile",
+    "throttlingMethod": "simulate"
+  },
+  "scores": {
+    "performance": 98,
+    "accessibility": 100,
+    "best-practices": 96,
+    "seo": 92
+  },
+  "audits": {
+    "largest-contentful-paint": {
+      "value": 770.8825999999999,
+      "display": "0.8 s"
+    },
+    "cumulative-layout-shift": {
+      "value": 0,
+      "display": "0"
+    },
+    "total-blocking-time": {
+      "value": 170.55870000000004,
+      "display": "170 ms"
+    },
+    "first-contentful-paint": {
+      "value": 770.8825999999999,
+      "display": "0.8 s"
+    },
+    "total-byte-weight": {
+      "value": 227437,
+      "display": "Total size was 222 KiB"
+    },
+    "server-response-time": {
+      "value": 15,
+      "display": "Root document took 20 ms"
+    }
+  }
+}

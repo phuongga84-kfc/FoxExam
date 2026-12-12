@@ -11,11 +11,11 @@ export async function checkTheme(page: Page, surface: string) {
         );
         await expect(page.locator("html")).toHaveCSS(
           "background-color",
-          dark ? "rgb(13, 25, 43)" : "rgb(243, 246, 251)",
+          dark ? "rgb(9, 14, 26)" : "rgb(248, 250, 252)",
         );
         await expect(page.locator(surface).first()).toHaveCSS(
           "background-color",
-          dark ? "rgb(21, 36, 56)" : "rgb(255, 255, 255)",
+          dark ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)",
         );
         expect(
           await page.evaluate(
@@ -26,12 +26,12 @@ export async function checkTheme(page: Page, surface: string) {
         if (await primary.count())
           await expect(primary).toHaveCSS(
             "background-color",
-            dark ? "rgb(46, 101, 214)" : "rgb(36, 91, 213)",
+            "rgb(37, 99, 235)",
           );
         if (width === 1280 && (await page.locator(".side").count()))
           await expect(page.locator(".side")).toHaveCSS(
             "background-color",
-            dark ? "rgb(9, 23, 44)" : "rgb(13, 32, 62)",
+            dark ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)",
           );
       }
     }

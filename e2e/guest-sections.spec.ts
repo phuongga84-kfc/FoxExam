@@ -14,8 +14,12 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
   await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
   await page.goto("/app/exam");
   await expect(page).toHaveURL(/\/app\/exams$/);
-  await page.getByLabel("Tên thư mục").fill("Luyện tập");
   await page.getByRole("button", { name: "Tạo thư mục", exact: true }).click();
+  await page.getByLabel("Tên thư mục").fill("Luyện tập");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Tạo thư mục", exact: true })
+    .click();
   await page.getByRole("button", { name: "Luyện tập", exact: true }).click();
   await page.getByRole("link", { name: "Tạo đề thi" }).click();
   const source = page.getByRole("textbox", { name: "Văn bản đề thi" });
@@ -37,7 +41,7 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     .getByRole("link", { name: "Liên kết tham gia" })
     .getAttribute("href");
   const ctx = await browser.newContext({
-    baseURL: "http://127.0.0.1:5191",
+    baseURL: new URL(page.url()).origin,
     viewport: { width: 390, height: 844 },
   });
   try {

@@ -1,3 +1,20 @@
+import { Metrics } from "../components/Metrics";
+import { Insights } from "../components/Insights";
+import {
+  BookOpen,
+  LockKeyhole,
+  School,
+  Files,
+  ChartColumn,
+  ClipboardCheck,
+  Target,
+  ArrowUpRight,
+  Settings2,
+  Copy,
+  CalendarDays,
+} from "lucide-react";
+import { Dialog, normalize, Status, useDelayed } from "../components/Workspace";
+import { Plus, Users, GraduationCap, LayoutGrid, List } from "lucide-react";
 import { ExamLibrary } from "../components/ExamLibrary";
 import { ExamReports } from "../components/ExamReports";
 import { useState } from "react";
@@ -11,70 +28,266 @@ import {
   date,
   Empty,
 } from "../components/ui";
-import { session, useData, api, task } from "../services/api";
+import { session, useData, api, task, toast } from "../services/api";
 import { Rows } from "./Dashboard";
-import type { Exam, Row, Page } from "../types";
+import type { Exam, Row, Page, Stats } from "../types";
 export function Classes() {
+  const [open, toggle] = useState(location.search === "?create=1"),
+    [search, find] = useState(""),
+    [status, filter] = useState(""),
+    [grid, layout] = useState(true);
+  const term = normalize(useDelayed(search));
   const teacher = session((s) => s.user?.role === "teacher"),
     [page, setPage] = useState(1),
     q = useData<Page<Row>>("/classes?page=" + page + "&limit=20");
+  const classes = q.data?.items;
+  const largest =
+    classes
+      ?.slice()
+      .sort((a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0))
+      .slice(0, 5) ?? [];
+  const maxSize = largest[0]?.memberCount ?? 0;
+  const rows =
+    classes?.filter(
+      (r) =>
+        (!status || status === r.status) &&
+        normalize(r.name || "").includes(term),
+    ) || [];
   return (
     <>
-      <Head title={teacher ? "Quản lý lớp học" : "Lớp học của tôi"} />
-      <form
-        className="panel inlineform"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget,
-            v = new FormData(f);
-          void task(
-            async () => {
-              await api.post(
-                teacher ? "/classes" : "/classes/join",
-                teacher
-                  ? { name: v.get("name"), description: v.get("description") }
-                  : { code: v.get("code") },
-              );
-              f.reset();
-            },
-            teacher ? "Đã tạo lớp" : "Đã tham gia lớp",
-          );
-        }}
-      >
-        {teacher ? (
-          <>
-            <label>
-              Tên lớp
-              <input name="name" required maxLength={150} />
-            </label>
-            <label>
-              Mô tả
-              <input name="description" maxLength={2000} />
-            </label>
-          </>
-        ) : (
-          <label>
-            Mã tham gia
-            <input name="code" required minLength={10} maxLength={10} />
-          </label>
+      <header className="welcome">
+        <div>
+          <small>
+            <CalendarDays size={15} />
+            {new Date().toLocaleDateString("vi-VN", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </small>
+          <h1>{teacher ? "Quản lý lớp học" : "Lớp học của tôi"}</h1>
+          <p>
+            {teacher
+              ? "Theo dõi sĩ số, quản lý thành viên và xem kết quả từng lớp."
+              : "Tham gia lớp và mở các đề thi được giao."}
+          </p>
+        </div>
+        {teacher && (
+          <button className="primary" onClick={() => toggle(true)}>
+            <Plus size={18} />
+            Tạo lớp học
+          </button>
         )}
-        <button className="primary">{teacher ? "Tạo lớp" : "Tham gia"}</button>
-      </form>
-      <State loading={q.isLoading} error={q.error} />
-      {q.data && (
-        <section className="panel">
-          <Rows
-            rows={q.data.items}
-            to={(r) => "/app/classes/" + r._id}
-            empty="Danh sách lớp đang trống."
-          />
-          <Pager page={page} set={setPage} total={q.data.total} />
+      </header>
+      <h2>Tổng quan lớp học</h2>
+      {(q.data?.total ?? 0) > 20 && (
+        <p>
+          Trạng thái, sĩ số và bộ lọc áp dụng cho các lớp trên trang {page}.
+        </p>
+      )}
+      <Metrics
+        className="class-counts"
+        metrics={[
+          ["Tổng số lớp", q.data?.total ?? "—", School],
+          [
+            "Đang hoạt động",
+            classes?.filter((c) => c.status === "active").length ?? "—",
+            BookOpen,
+          ],
+          [
+            "Đã khóa",
+            classes?.filter((c) => c.status === "locked").length ?? "—",
+            LockKeyhole,
+          ],
+          [
+            "Lượt ghi danh",
+            classes?.reduce((sum, c) => sum + (c.memberCount ?? 0), 0) ?? "—",
+            Users,
+          ],
+        ]}
+      />
+      {(!teacher || open) && (
+        <ClassForm teacher={teacher} close={() => toggle(false)} />
+      )}
+      {teacher && largest.length > 1 && maxSize > 0 && (
+        <section className="panel sizes">
+          <div className="section-title">
+            <h2>Sĩ số theo lớp</h2>
+            <small>
+              Tối đa 5 lớp đông nhất
+              {(q.data?.total ?? 0) > 20 ? " trên trang này" : ""}
+            </small>
+          </div>
+          {largest.map((c) => (
+            <Link
+              key={c._id}
+              to={"/app/classes/" + c._id}
+              aria-label={
+                "Sĩ số lớp " + c.name + " · " + c.memberCount + " học sinh"
+              }
+            >
+              <span>{c.name}</span>
+              <div>
+                <i
+                  style={{
+                    width: ((c.memberCount ?? 0) / maxSize) * 100 + "%",
+                  }}
+                />
+              </div>
+              <b>{c.memberCount}</b>
+            </Link>
+          ))}
         </section>
+      )}
+      <section className="panel filters class-tools">
+        <h2>Danh sách lớp</h2>
+        <input
+          type="search"
+          aria-label="Tìm lớp"
+          placeholder="Tìm tên lớp…"
+          value={search}
+          onChange={(e) => find(e.target.value)}
+        />
+        <select
+          aria-label="Trạng thái lớp"
+          value={status}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">Mọi trạng thái</option>
+          {["active", "locked", "archived"].map((k) => (
+            <option key={k} value={k}>
+              {labels[k]}
+            </option>
+          ))}
+        </select>
+        <div className="segments">
+          <button
+            aria-label="Dạng lưới"
+            aria-pressed={grid}
+            onClick={() => layout(true)}
+          >
+            <LayoutGrid size={18} />
+          </button>
+          <button
+            aria-label="Danh sách"
+            aria-pressed={!grid}
+            onClick={() => layout(false)}
+          >
+            <List size={18} />
+          </button>
+        </div>
+      </section>
+      <State loading={q.isLoading} error={q.error} retry={q.refetch} />
+      {q.data && (
+        <>
+          <div className={grid ? "class-grid" : "class-list"}>
+            {rows.map((r) => (
+              <Link
+                aria-label={r.name}
+                key={r._id}
+                to={"/app/classes/" + r._id}
+                className="panel class-link"
+              >
+                <div className="tile-icon">
+                  <GraduationCap />
+                </div>
+                <div>
+                  <h2>{r.name}</h2>
+                  <p>{r.description || r.teacherName}</p>
+                </div>
+                <small>
+                  <Users size={16} />
+                  {r.memberCount} học sinh <ArrowUpRight size={17} />
+                </small>
+                <Status value={r.status}>{labels[r.status!]}</Status>
+              </Link>
+            ))}
+          </div>
+          {!rows.length && (
+            <section className="panel class-empty">
+              <Empty>
+                {q.data.total
+                  ? "Không có lớp phù hợp trên trang này."
+                  : "Chưa có lớp học."}
+                {teacher && !q.data.total && (
+                  <button onClick={() => toggle(true)}>Tạo lớp đầu tiên</button>
+                )}
+              </Empty>
+            </section>
+          )}
+          <Pager page={page} set={setPage} total={q.data.total} />
+        </>
       )}
     </>
   );
 }
+function ClassForm({
+  teacher,
+  close,
+}: {
+  teacher: boolean;
+  close: () => void;
+}) {
+  const [busy, wait] = useState(false);
+  const form = (
+    <form
+      className={teacher ? "" : "panel inlineform"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = e.currentTarget,
+          v = new FormData(f);
+        wait(true);
+        void task(
+          async () => {
+            await api
+              .post(
+                teacher ? "/classes" : "/classes/join",
+                teacher
+                  ? { name: v.get("name"), description: v.get("description") }
+                  : { code: v.get("code") },
+              )
+              .finally(() => wait(false));
+            f.reset();
+            close();
+          },
+          teacher ? "Đã tạo lớp" : "Đã tham gia lớp",
+        );
+      }}
+    >
+      {teacher ? (
+        <>
+          <label>
+            Tên lớp
+            <input name="name" required maxLength={150} />
+          </label>
+          <label>
+            Mô tả
+            <input name="description" maxLength={2000} />
+          </label>
+        </>
+      ) : (
+        <label>
+          Mã tham gia
+          <input name="code" required minLength={10} maxLength={10} />
+        </label>
+      )}
+      <button disabled={busy} className="primary">
+        {teacher ? "Tạo lớp" : "Tham gia"}
+      </button>
+    </form>
+  );
+  return teacher ? (
+    <Dialog title="Tạo lớp học" close={close}>
+      {form}
+    </Dialog>
+  ) : (
+    form
+  );
+}
 export function ClassDetail() {
+  const [editing, edit] = useState(false),
+    [saving, save] = useState(false);
   const { id } = useParams(),
     nav = useNavigate(),
     path = "/classes/" + id,
@@ -89,21 +302,84 @@ export function ClassDetail() {
     exams = useData<Page<Row>>(
       "/exams?classId=" + id + "&page=" + ep + "&limit=20",
     ),
+    stats = useData<Stats>("/statistics/classes/" + id, teacher),
     v = q.data;
   if (!v) return <State loading={q.isLoading} error={q.error} />;
   return (
     <>
-      <Head title={v.name!} eyebrow="LỚP HỌC" />
-      <section className="panel">
-        <p>{v.description}</p>
-        <p>
-          {v.teacherName} · {v.memberCount} học sinh · {labels[v.status!]}
-        </p>
+      <header className="welcome room-heading">
+        <div>
+          <small>
+            <GraduationCap size={18} />
+            {v.teacherName}
+            <Status value={v.status}>{labels[v.status!]}</Status>
+          </small>
+          <h1>{v.name}</h1>
+          {v.description && <p>{v.description}</p>}
+        </div>
+        {teacher && (
+          <div className="actions">
+            <button onClick={() => edit(true)}>
+              <Settings2 size={17} />
+              Chỉnh sửa lớp
+            </button>
+            <Link className="primary" to={"/app/results?classId=" + id}>
+              <ChartColumn size={17} />
+              Xem kết quả
+            </Link>
+          </div>
+        )}
+      </header>
+      <Metrics
+        className={teacher ? "" : "student-counts"}
+        metrics={
+          teacher
+            ? [
+                ["Học sinh", v.memberCount ?? "—", Users],
+                ["Đề thi", exams.data?.total ?? "—", Files],
+                ["Lượt làm bài", stats.data?.count ?? "—", ClipboardCheck],
+                ["Bài đã nộp", stats.data?.completed ?? "—", BookOpen],
+                [
+                  "Điểm trung bình",
+                  stats.data?.average?.toFixed(2) ?? "—",
+                  ChartColumn,
+                ],
+                [
+                  "Tỷ lệ hoàn thành",
+                  stats.data ? stats.data.completion + "%" : "—",
+                  Target,
+                ],
+              ]
+            : [
+                ["Học sinh", v.memberCount ?? "—", Users],
+                ["Đề thi", exams.data?.total ?? "—", Files],
+              ]
+        }
+      />
+      <section className="panel room-tools">
         {teacher ? (
           <>
-            <p>
-              Mã tham gia <code>{v.joinCode}</code>
-            </p>
+            <div className="actions">
+              <strong>Mã tham gia</strong>
+              <code>{v.joinCode}</code>
+              <button
+                aria-label="Sao chép mã lớp"
+                title="Sao chép mã lớp"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(v.joinCode!);
+                    toast("Đã sao chép mã lớp");
+                  } catch {
+                    toast(
+                      "Không thể sao chép tự động. Hãy chọn mã lớp để sao chép.",
+                      true,
+                    );
+                  }
+                }}
+              >
+                <Copy size={16} />
+              </button>
+            </div>
             <div className="actions">
               <Confirm
                 label="Đổi mã lớp"
@@ -117,33 +393,52 @@ export function ClassDetail() {
                 onConfirm={() => task(() => api.delete(path), "Đã lưu trữ")}
               />
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const v = Object.fromEntries(new FormData(e.currentTarget));
-                void task(() => api.patch(path, v), "Đã cập nhật lớp");
-              }}
-            >
-              <label>
-                Tên lớp
-                <input name="name" defaultValue={v.name} required />
-              </label>
-              <label>
-                Mô tả
-                <textarea name="description" defaultValue={v.description} />
-              </label>
-              <label>
-                Trạng thái
-                <select name="status" defaultValue={v.status}>
-                  {["active", "locked", "archived"].map((s) => (
-                    <option value={s} key={s}>
-                      {labels[s]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button>Lưu thay đổi</button>
-            </form>
+            {editing && (
+              <Dialog title="Chỉnh sửa lớp" close={() => edit(false)}>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const data = Object.fromEntries(
+                      new FormData(e.currentTarget),
+                    );
+                    save(true);
+                    try {
+                      if (
+                        await task(
+                          () => api.patch(path, data),
+                          "Đã cập nhật lớp",
+                        )
+                      )
+                        edit(false);
+                    } finally {
+                      save(false);
+                    }
+                  }}
+                >
+                  <label>
+                    Tên lớp
+                    <input name="name" defaultValue={v.name} required />
+                  </label>
+                  <label>
+                    Mô tả
+                    <textarea name="description" defaultValue={v.description} />
+                  </label>
+                  <label>
+                    Trạng thái
+                    <select name="status" defaultValue={v.status}>
+                      {["active", "locked", "archived"].map((s) => (
+                        <option value={s} key={s}>
+                          {labels[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="primary" disabled={saving}>
+                    {saving ? "Đang lưu…" : "Lưu thay đổi"}
+                  </button>
+                </form>
+              </Dialog>
+            )}
           </>
         ) : (
           <Confirm
@@ -159,49 +454,67 @@ export function ClassDetail() {
         )}
       </section>
       {teacher && (
-        <section className="panel">
-          <h2>Thành viên</h2>
-          <State loading={members.isLoading} error={members.error} />
-          {members.data?.items.map((m) => (
-            <div className="line" key={m._id}>
-              <div>
-                <Link to={"/app/results?studentId=" + m._id + "&classId=" + id}>
-                  {m.fullName}
-                </Link>
-                <small>{m.email}</small>
-              </div>
-              <Confirm
-                danger
-                label="Xóa khỏi lớp"
-                onConfirm={() =>
-                  task(
-                    () => api.delete(path + "/members/" + m._id),
-                    "Đã xóa thành viên",
-                  )
-                }
-              />
+        <>
+          <State
+            loading={stats.isLoading}
+            error={stats.error}
+            retry={stats.refetch}
+          />
+          {stats.data && (
+            <div className="bento insights room-insights">
+              <Insights data={stats.data} />
             </div>
-          ))}
-          {members.data && !members.data.total && (
-            <Empty>Lớp chưa có học sinh.</Empty>
           )}
-          <Pager page={page} set={setPage} total={members.data?.total || 0} />
-        </section>
+        </>
       )}
-      <section className="panel">
-        <h2>Đề thi của lớp</h2>
-        <State loading={exams.isLoading} error={exams.error} />
-        {exams.data && (
-          <>
-            <Rows
-              rows={exams.data.items}
-              to={(r) => "/app/exams/" + r._id}
-              empty="Chưa có đề thi."
-            />
-            <Pager page={ep} set={setEp} total={exams.data.total} />
-          </>
+      <div className={teacher ? "bento room-lists" : ""}>
+        {teacher && (
+          <section className="panel">
+            <h2>Thành viên</h2>
+            <State loading={members.isLoading} error={members.error} />
+            {members.data?.items.map((m) => (
+              <div className="line" key={m._id}>
+                <div>
+                  <Link
+                    to={"/app/results?studentId=" + m._id + "&classId=" + id}
+                  >
+                    {m.fullName}
+                  </Link>
+                  <small>{m.email}</small>
+                </div>
+                <Confirm
+                  danger
+                  label="Xóa khỏi lớp"
+                  onConfirm={() =>
+                    task(
+                      () => api.delete(path + "/members/" + m._id),
+                      "Đã xóa thành viên",
+                    )
+                  }
+                />
+              </div>
+            ))}
+            {members.data && !members.data.total && (
+              <Empty>Lớp chưa có học sinh.</Empty>
+            )}
+            <Pager page={page} set={setPage} total={members.data?.total || 0} />
+          </section>
         )}
-      </section>
+        <section className="panel">
+          <h2>Đề thi của lớp</h2>
+          <State loading={exams.isLoading} error={exams.error} />
+          {exams.data && (
+            <>
+              <Rows
+                rows={exams.data.items}
+                to={(r) => "/app/exams/" + r._id}
+                empty="Chưa có đề thi."
+              />
+              <Pager page={ep} set={setEp} total={exams.data.total} />
+            </>
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -267,7 +580,18 @@ export function ExamDetail() {
           <Link to={"/join/" + v.code}>Liên kết tham gia</Link>
         )}
         <div className="actions">
-          {teacher && v.status==="trashed"? <button onClick={()=>task(()=>api.post(path+"/restore"),"Đã khôi phục về bản nháp")}>Khôi phục</button>:teacher ? (
+          {teacher && v.status === "trashed" ? (
+            <button
+              onClick={() =>
+                task(
+                  () => api.post(path + "/restore"),
+                  "Đã khôi phục về bản nháp",
+                )
+              }
+            >
+              Khôi phục
+            </button>
+          ) : teacher ? (
             <>
               <Link
                 className="button"
@@ -293,7 +617,16 @@ export function ExamDetail() {
                   }
                 />
               )}
-              <Confirm danger label="Xóa đề" onConfirm={()=>task(async()=>{await api.delete(path);nav("/app/exams")},"Đã chuyển đề vào thùng rác")}/>
+              <Confirm
+                danger
+                label="Xóa đề"
+                onConfirm={() =>
+                  task(async () => {
+                    await api.delete(path);
+                    nav("/app/exams");
+                  }, "Đã chuyển đề vào thùng rác")
+                }
+              />
               <Confirm
                 danger
                 label="Lưu trữ"

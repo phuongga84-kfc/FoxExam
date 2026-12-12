@@ -3,9 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="FoxExam giúp giáo viên tạo đề, tổ chức thi trực tuyến và theo dõi kết quả. Học sinh có thể vào phòng thi bằng mã đề hoặc liên kết." />
     <meta name="theme-color" content="#245bd5" />
     <link rel="icon" type="image/png" href="/src/assets/fox-logo.png" />
     <title>FoxExam · FoxLabs</title>
+    <script>
+      const mode = localStorage.getItem("fox-theme") || "system";
+      document.documentElement.classList.toggle(
+        "dark",
+        mode === "dark" ||
+          (mode === "system" &&
+            matchMedia("(prefers-color-scheme: dark)").matches),
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>
