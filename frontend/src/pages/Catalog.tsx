@@ -564,6 +564,15 @@ export function ExamDetail() {
     <>
       <Head title={v.title} eyebrow={labels[v.state]} />
       <section className="panel">
+        <strong>
+          {[
+            v.subject,
+            v.gradeLevel && "Khối " + v.gradeLevel,
+            v.examType === "public" ? "Công khai" : "Theo lớp",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </strong>
         <p>{v.description}</p>
         <p>
           {v.questionCount} câu · {v.duration} phút · {v.maxScore} điểm · Điểm
@@ -594,21 +603,11 @@ export function ExamDetail() {
           ) : teacher ? (
             <>
               <Link
-                className="button"
+                className="button primary"
                 to={path.replace("/exams", "/app/exams") + "/edit"}
               >
                 Chỉnh sửa
               </Link>
-              <button
-                onClick={() =>
-                  task(async () => {
-                    const r = await api.post(path + "/copy");
-                    nav("/app/exams/" + r.data._id);
-                  }, "Đã nhân bản")
-                }
-              >
-                Nhân bản
-              </button>
               {v.status !== "published" && (
                 <Confirm
                   label="Xuất bản"
@@ -617,23 +616,39 @@ export function ExamDetail() {
                   }
                 />
               )}
-              <Confirm
-                danger
-                label="Xóa đề"
-                onConfirm={() =>
-                  task(async () => {
-                    await api.delete(path);
-                    nav("/app/exams");
-                  }, "Đã chuyển đề vào thùng rác")
-                }
-              />
-              <Confirm
-                danger
-                label="Lưu trữ"
-                onConfirm={() =>
-                  task(() => api.post(path + "/archive"), "Đã lưu trữ")
-                }
-              />
+              <details className="more-exam">
+                <summary>Thao tác khác</summary>
+                <div className="actions">
+                  {" "}
+                  <button
+                    onClick={() =>
+                      task(async () => {
+                        const r = await api.post(path + "/copy");
+                        nav("/app/exams/" + r.data._id);
+                      }, "Đã nhân bản")
+                    }
+                  >
+                    Nhân bản
+                  </button>
+                  <Confirm
+                    danger
+                    label="Xóa đề"
+                    onConfirm={() =>
+                      task(async () => {
+                        await api.delete(path);
+                        nav("/app/exams");
+                      }, "Đã chuyển đề vào thùng rác")
+                    }
+                  />
+                  <Confirm
+                    danger
+                    label="Lưu trữ"
+                    onConfirm={() =>
+                      task(() => api.post(path + "/archive"), "Đã lưu trữ")
+                    }
+                  />
+                </div>
+              </details>
             </>
           ) : (
             <button

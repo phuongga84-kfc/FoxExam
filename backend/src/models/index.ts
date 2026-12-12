@@ -152,7 +152,7 @@ export type EssayReview = {
   queued:boolean; tries:number; lease?:string; availableAt?:Date; error?:string;
   suggestion?:import("../services/gemini.js").Suggestion;
   finalScore?:number;
-  teacherScore?:number; teacherFeedback?:string; gradedBy?:string; finalizedAt?:Date;
+  teacherScore?:number; teacherFeedback?:string; feedbackDraft?:{text:string;version:string}; gradedBy?:string; finalizedAt?:Date;
   history:{score:number; feedback:string; by:string; at:Date}[];
 };
 type AttemptDoc = {

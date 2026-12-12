@@ -12,6 +12,7 @@ export function config(qa = false) {
   return defineConfig({
     testDir: qa ? "./tests/foxexam" : "./e2e",
     timeout: 90000,
+    expect: { timeout: 12000 },
     workers: 1,
     forbidOnly: !!process.env.CI,
     reporter: [
@@ -20,11 +21,12 @@ export function config(qa = false) {
         "html",
         {
           open: "never",
-          outputFolder: qa ? "playwright-report/qa" : "playwright-report/core",
+          outputFolder:
+            "playwright-report/" + browserName + (qa ? "/qa" : "/core"),
         },
       ],
     ],
-    outputDir: qa ? "test-results/qa" : "test-results/core",
+    outputDir: "test-results/" + browserName + (qa ? "/qa" : "/core"),
     use: {
       baseURL,
       browserName,

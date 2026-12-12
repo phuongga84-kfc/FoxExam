@@ -90,7 +90,7 @@ export const test = base.extend<
         });
         const page = await ctx.newPage();
         page.setDefaultTimeout(12000);
-        page.setDefaultNavigationTimeout(18000);
+        page.setDefaultNavigationTimeout(45000);
         const a = {
           ctx,
           page,

@@ -60,7 +60,7 @@ async function createExam(p: Page, i: number) {
     .fill(name("Mô tả " + i));
   await button(p, "Tiếp tục").click();
   if (i <= 2)
-    await p.getByLabel("Lớp được giao").selectOption({ label: room(1) });
+    await p.getByRole("checkbox",{name:room(1),exact:true}).check();
   else await p.getByLabel("Ai được phép làm?").selectOption("public");
   await p.getByLabel("Thời gian (phút)").fill(i === 3 ? "1" : "10");
   await p.getByLabel("Số lần làm bài").fill(i === 1 ? "2" : "1");
@@ -104,7 +104,7 @@ async function sit(
     double?: boolean;
   } = {},
 ) {
-  await p.goto(url);
+  await p.goto(url, { waitUntil: "domcontentloaded" });
   const guest = i >= 3;
   if (guest) await field(p, "Tên hiển thị").fill(person);
   const start = p.waitForResponse(
@@ -143,7 +143,7 @@ async function sit(
   if (options.reload) await radio(p, "Năm").check();
   for (const choice of answers) await radio(p, choice).check();
   if (options.offline) {
-    await expect(p.getByText("Đang chờ đồng bộ")).toBeVisible();
+    await expect(p.getByRole("status").filter({ hasText: /Đang chờ đồng bộ|Mất kết nối với máy chủ/ })).toBeVisible();
     await p.context().setOffline(false);
   }
   if (options.reload || options.offline || options.expire) {

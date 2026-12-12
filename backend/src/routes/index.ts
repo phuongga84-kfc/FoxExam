@@ -1,3 +1,4 @@
+import * as drafts from "../controllers/drafts.js";
 import * as learning from "../controllers/learning.js";
 import * as images from "../services/images.js";
 import * as essays from "../services/essays.js";
@@ -37,8 +38,10 @@ api.post("/bookmarks/:id",student,learning.bookmark);
 api.route("/bookmarks/:id/:index").patch(student,learning.editBookmark).delete(student,learning.editBookmark);
 api.post("/images",user,rateLimit({windowMs:60000,limit:30,keyGenerator:req=>req.actor!.id,message:{message:"Đã đạt giới hạn tải ảnh. Vui lòng thử lại sau."}}),images.readImageBody,images.upload);
 api.get("/images/:id",images.download);
+api.route("/author-drafts/:exam").get(teacher,drafts.read).put(teacher,drafts.save).delete(teacher,drafts.clear);
 api.get("/essays",teacher,essays.list);
 api.get("/essays/:id",teacher,essays.detail);
+api.put("/essays/:id/:index/feedback-draft",teacher,essays.saveFeedbackDraft);
 api.patch("/essays/:id",teacher,essays.change);
 api.get("/auth/me", user, auth.me);
 api.get("/users/profile", user, auth.me);

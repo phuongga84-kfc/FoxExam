@@ -27,7 +27,6 @@ const links = [
   ["/app/statistics", "Thống kê", ChartColumn],
   ["/app/history", "Lịch sử học tập", BookOpen],
   ["/app/analytics", "Phân tích học tập", ChartColumn],
-  ["/app/essays", "Chấm tự luận", ClipboardCheck],
   ["/app/account", "Tài khoản", Settings],
 ] as const;
 export function Guard() {
@@ -50,7 +49,6 @@ export function Shell() {
   const accountRoot = useRef<HTMLDivElement>(null);
   const avatar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!accountMenu) return;
     function dismissOutside(event: PointerEvent) {
       if (!accountRoot.current?.contains(event.target as Node))
         setAccountMenu(null);
@@ -67,7 +65,7 @@ export function Shell() {
       document.removeEventListener("pointerdown", dismissOutside);
       document.removeEventListener("keydown", dismissEscape);
     };
-  }, [accountMenu]);
+  }, []);
   const side = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -118,7 +116,8 @@ export function Shell() {
     !!user && enabled && alerts,
   );
   if (!ready) return <State loading />;
-  if (!user) return <Navigate to={signedOut.current ? "/" : "/login"} replace />;
+  if (!user)
+    return <Navigate to={signedOut.current ? "/" : "/login"} replace />;
   const items = links.filter((l) =>
     user.role === "teacher"
       ? !["/app/history", "/app/analytics"].includes(l[0])
@@ -281,7 +280,10 @@ export function Shell() {
                   );
               }}
               onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
+                if (
+                  event.relatedTarget &&
+                  !event.currentTarget.contains(event.relatedTarget)
+                )
                   setAccountMenu(null);
               }}
             >

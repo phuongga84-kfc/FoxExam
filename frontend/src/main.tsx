@@ -51,7 +51,7 @@ const ResultPage = lazy(() =>
 import { Results } from "./pages/Account";
 import { Account, Verify, ForgotPassword } from "./pages/Profile";
 import "./styles.css";
-import "./workspace.css";
+import "./workspace.css";import "./phase2.css";
 await refresh().catch(() => {});
 function Home() {
   const user = session((s) => s.user);

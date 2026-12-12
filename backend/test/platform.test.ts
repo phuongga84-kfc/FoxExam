@@ -66,6 +66,55 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
   const teacher = await account("teacher", "teacher"),
     other = await account("teacher", "other"),
     student = await account("student", "learner");
+  const draftPath = "/api/author-drafts/new";
+  const auth = { type: "bearer" as const };
+  await request(app).get(draftPath).auth(student, auth).expect(403);
+  const snapshot = JSON.stringify({
+    data: { title: "FOXTEST", questions: [] },
+  });
+  const first = await request(app)
+    .put(draftPath)
+    .auth(teacher, auth)
+    .send({ revision: null, snapshot })
+    .expect(200);
+  const isolated = await request(app)
+    .get(draftPath)
+    .auth(other, auth)
+    .expect(200);
+  assert.equal(isolated.body.revision, null);
+  const revision = first.body.revision;
+  const writes = await Promise.all(
+    [1, 2].map((n) =>
+      request(app)
+        .put(draftPath)
+        .auth(teacher, auth)
+        .send({
+          revision,
+          snapshot: JSON.stringify({
+            data: { title: "FOXTEST " + n, questions: [] },
+          }),
+        }),
+    ),
+  );
+  assert.deepEqual(writes.map((r) => r.status).sort(), [200, 409]);
+  await request(app)
+    .delete(draftPath)
+    .query({ revision })
+    .auth(teacher, auth)
+    .expect(409);
+  const latest = await request(app)
+    .get(draftPath)
+    .auth(teacher, auth)
+    .expect(200);
+  assert.equal(
+    latest.body.revision,
+    writes.find((r) => r.status === 200)!.body.revision,
+  );
+  await request(app)
+    .delete(draftPath)
+    .query({ revision: latest.body.revision })
+    .auth(teacher, auth)
+    .expect(200);
   const c = (
     await request(app)
       .post("/api/classes")
@@ -118,6 +167,14 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
       .expect(201)
   ).body;
   const path = "/api/exams/" + exam._id;
+  await request(app)
+    .get("/api/author-drafts/" + exam._id)
+    .auth(other, auth)
+    .expect(404);
+  await request(app)
+    .get("/api/author-drafts/" + exam._id)
+    .auth(teacher, auth)
+    .expect(200);
   // Add metadata to an exam created by the previous client format.
   const {
     title,
@@ -195,7 +252,11 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     await request(app).get(run).auth(student, { type: "bearer" }).expect(200)
   ).body;
   assert.equal(data.questions[0].correct, undefined);
-  await request(app).patch(run + "/answers").auth(student, {type:"bearer"}).send({revision:0,answers:[[0]],flags:[],score:10}).expect(400);
+  await request(app)
+    .patch(run + "/answers")
+    .auth(student, { type: "bearer" })
+    .send({ revision: 0, answers: [[0]], flags: [], score: 10 })
+    .expect(400);
   await request(app)
     .patch(run + "/answers")
     .auth(student, { type: "bearer" })
@@ -217,10 +278,16 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
       .expect(200)
   ).body;
   assert.equal(result.score, 10);
-  await request(app).post(run + "/submit").auth(student,{type:"bearer"}).expect(200);
-  const repeated=await request(app).get(run + "/result").auth(student,{type:"bearer"}).expect(200);
-  assert.equal(repeated.body.submittedAt,result.submittedAt);
-  assert.equal(repeated.body.score,result.score);
+  await request(app)
+    .post(run + "/submit")
+    .auth(student, { type: "bearer" })
+    .expect(200);
+  const repeated = await request(app)
+    .get(run + "/result")
+    .auth(student, { type: "bearer" })
+    .expect(200);
+  assert.equal(repeated.body.submittedAt, result.submittedAt);
+  assert.equal(repeated.body.score, result.score);
   assert.equal(result.questions[0].correct, undefined);
   await request(app)
     .get(run + "/result")
@@ -440,84 +507,262 @@ test("folder ownership, public sections, independent guest identities and rankin
   await guest.get(board).expect(403);
 });
 
-test("mixed answers, private keys, trash and restore with original history",async()=>{
- const teacher=await account("teacher","wordauthor"),other=await account("teacher","outsider");
- const body={title:"Mixed exam",description:"",instructions:"",duration:10,startAt:null,endAt:null,maxScore:1.5,passScore:.5,examType:"public",classIds:[],
- settings:{scoring:"direct",allowGuest:true,attemptLimit:1,shuffleQuestions:false,shuffleAnswers:false,showScore:true,showCorrect:true,allowReview:true,showExplanation:true},
- questions:[{type:"short",text:"Half",options:[],correct:[],points:.5,accepted:["1/2"]},{type:"boolean",text:"Evaluate",options:["one","two","three","four"],correct:[0,2],points:1}]};
- const folder=(await request(app).post("/api/folders").auth(teacher,{type:"bearer"}).send({name:"Temporary"}).expect(200)).body;
- const created=await request(app).post("/api/exams?folder="+folder._id).auth(teacher,{type:"bearer"}).send(body).expect(201);
- const path="/api/exams/"+created.body._id;
- await request(app).post(path+"/publish").auth(teacher,{type:"bearer"}).expect(200);
- const g=request.agent(app), run="/api/attempts/"+(await g.post(path+"/start").send({guestName:"Thí sinh"}).expect(200)).body._id;
- const view=(await g.get(run).expect(200)).body;
- assert.ok(view.questions.every((q:Record<string,unknown>)=>!("grading" in q)&&!("accepted" in q)&&!("correct" in q)&&!("explanation" in q)));
- await g.post(run+"/practice").send({action:"check",index:0,answer:"0,5"}).expect(403);
- await request(app).delete(path).auth(other,{type:"bearer"}).expect(404);
- await request(app).delete(path).auth(teacher,{type:"bearer"}).expect(200);
- await request(app).post(path+"/start").send({guestName:"Guest two"}).expect(404);
- await request(app).post(path+"/publish").auth(teacher,{type:"bearer"}).expect(404);
- await g.patch(run+"/answers").send({revision:0,answers:["0.5",[1,2,5,7]],flags:[]}).expect(200);
- await g.post(run+"/submit").expect(200);
- assert.equal((await g.get(run+"/result").expect(200)).body.score,1);
- await request(app).delete("/api/folders/"+folder._id).auth(teacher,{type:"bearer"}).expect(200);
- await request(app).post(path+"/restore").auth(other,{type:"bearer"}).expect(404);
- const restored=(await request(app).post(path+"/restore").auth(teacher,{type:"bearer"}).expect(200)).body;
- assert.equal(restored.status,"draft");assert.equal(restored.folderId,null);
- assert.equal((await g.get(run+"/result").expect(200)).body.score,1);
+test("mixed answers, private keys, trash and restore with original history", async () => {
+  const teacher = await account("teacher", "wordauthor"),
+    other = await account("teacher", "outsider");
+  const body = {
+    title: "Mixed exam",
+    description: "",
+    instructions: "",
+    duration: 10,
+    startAt: null,
+    endAt: null,
+    maxScore: 1.5,
+    passScore: 0.5,
+    examType: "public",
+    classIds: [],
+    settings: {
+      scoring: "direct",
+      allowGuest: true,
+      attemptLimit: 1,
+      shuffleQuestions: false,
+      shuffleAnswers: false,
+      showScore: true,
+      showCorrect: true,
+      allowReview: true,
+      showExplanation: true,
+    },
+    questions: [
+      {
+        type: "short",
+        text: "Half",
+        options: [],
+        correct: [],
+        points: 0.5,
+        accepted: ["1/2"],
+      },
+      {
+        type: "boolean",
+        text: "Evaluate",
+        options: ["one", "two", "three", "four"],
+        correct: [0, 2],
+        points: 1,
+      },
+    ],
+  };
+  const folder = (
+    await request(app)
+      .post("/api/folders")
+      .auth(teacher, { type: "bearer" })
+      .send({ name: "Temporary" })
+      .expect(200)
+  ).body;
+  const created = await request(app)
+    .post("/api/exams?folder=" + folder._id)
+    .auth(teacher, { type: "bearer" })
+    .send(body)
+    .expect(201);
+  const path = "/api/exams/" + created.body._id;
+  await request(app)
+    .post(path + "/publish")
+    .auth(teacher, { type: "bearer" })
+    .expect(200);
+  const g = request.agent(app),
+    run =
+      "/api/attempts/" +
+      (
+        await g
+          .post(path + "/start")
+          .send({ guestName: "Thí sinh" })
+          .expect(200)
+      ).body._id;
+  const view = (await g.get(run).expect(200)).body;
+  assert.ok(
+    view.questions.every(
+      (q: Record<string, unknown>) =>
+        !("grading" in q) &&
+        !("accepted" in q) &&
+        !("correct" in q) &&
+        !("explanation" in q),
+    ),
+  );
+  await g
+    .post(run + "/practice")
+    .send({ action: "check", index: 0, answer: "0,5" })
+    .expect(403);
+  await request(app).delete(path).auth(other, { type: "bearer" }).expect(404);
+  await request(app).delete(path).auth(teacher, { type: "bearer" }).expect(200);
+  await request(app)
+    .post(path + "/start")
+    .send({ guestName: "Guest two" })
+    .expect(404);
+  await request(app)
+    .post(path + "/publish")
+    .auth(teacher, { type: "bearer" })
+    .expect(404);
+  await g
+    .patch(run + "/answers")
+    .send({ revision: 0, answers: ["0.5", [1, 2, 5, 7]], flags: [] })
+    .expect(200);
+  await g.post(run + "/submit").expect(200);
+  assert.equal((await g.get(run + "/result").expect(200)).body.score, 1);
+  await request(app)
+    .delete("/api/folders/" + folder._id)
+    .auth(teacher, { type: "bearer" })
+    .expect(200);
+  await request(app)
+    .post(path + "/restore")
+    .auth(other, { type: "bearer" })
+    .expect(404);
+  const restored = (
+    await request(app)
+      .post(path + "/restore")
+      .auth(teacher, { type: "bearer" })
+      .expect(200)
+  ).body;
+  assert.equal(restored.status, "draft");
+  assert.equal(restored.folderId, null);
+  assert.equal((await g.get(run + "/result").expect(200)).body.score, 1);
 });
 
 test("registration email, profile lock, one-time codes, links and password recovery", async (t) => {
   const { env } = await import("../src/config/env.js");
   const { User } = await import("../src/models/index.js");
   const { default: nodemailer } = await import("nodemailer");
-  const outbox: { to:string; text:string }[] = [];
+  const outbox: { to: string; text: string }[] = [];
   const original = { SMTP_URL: env.SMTP_URL, MAIL_FROM: env.MAIL_FROM };
   env.SMTP_URL = "smtps://test:fixture@localhost:465";
   env.MAIL_FROM = "FoxExam <test@example.test>";
-  const mail = t.mock.method(nodemailer,"createTransport", () => ({
-    async sendMail(msg:{to:string;text:string}) { outbox.push(msg); },
+  const mail = t.mock.method(nodemailer, "createTransport", () => ({
+    async sendMail(msg: { to: string; text: string }) {
+      outbox.push(msg);
+    },
   }));
-  t.after(() => { Object.assign(env,original); mail.mock.restore(); });
-  const email = "confirmation@example.org", nextEmail = "changed@example.org";
-  const password = "fixture-password-1", nextPassword = "fixture-password-2";
-  const auth = (p:string, address=email, secret=password) => request(app).post(p).send({email:address,password:secret});
-  const register = await request(app).post("/api/auth/register").send({email,password,confirmPassword:password,fullName:"Xác minh mail",role:"student"}).expect(201);
-  assert.equal(register.body.verificationSent,true);
-  assert.equal(outbox[0].to,email);
-  function proof(i:number) {
-    return {code:outbox[i].text.match(/Mã xác thực: ([0-9]{6})/)![1], link:new URL(outbox[i].text.match(/https?:\/\/[^\s]+/)![0])};
+  t.after(() => {
+    Object.assign(env, original);
+    mail.mock.restore();
+  });
+  const email = "confirmation@example.org",
+    nextEmail = "changed@example.org";
+  const password = "fixture-password-1",
+    nextPassword = "fixture-password-2";
+  const auth = (p: string, address = email, secret = password) =>
+    request(app).post(p).send({ email: address, password: secret });
+  const register = await request(app)
+    .post("/api/auth/register")
+    .send({
+      email,
+      password,
+      confirmPassword: password,
+      fullName: "Xác minh mail",
+      role: "student",
+    })
+    .expect(201);
+  assert.equal(register.body.verificationSent, true);
+  assert.equal(outbox[0].to, email);
+  function proof(i: number) {
+    return {
+      code: outbox[i].text.match(/Mã xác thực: ([0-9]{6})/)![1],
+      link: new URL(outbox[i].text.match(/https?:\/\/[^\s]+/)![0]),
+    };
   }
-  const access=(await auth("/api/auth/login").expect(200)).body.accessToken;
-  await request(app).get("/api/auth/me").auth(access,{type:"bearer"}).expect(200);
-  await request(app).patch("/api/users/profile").auth(access,{type:"bearer"}).send({fullName:"Bị khóa"}).expect(403);
-  await request(app).patch("/api/users/change-password").auth(access,{type:"bearer"}).send({currentPassword:password,password:nextPassword}).expect(403);
-  await request(app).post("/api/users/resend-verification").auth(access,{type:"bearer"}).expect(429);
-  const first=proof(0), wrong=first.code==="000000"?"000001":"000000";
-  for(let i=0;i<5;i++) await request(app).post("/api/users/verify-email").send({email,code:wrong,purpose:"verify"}).expect(400);
-  await request(app).post("/api/users/verify-email").send({email,code:first.code,purpose:"verify"}).expect(400);
-  await User.updateOne({email},{$set:{"emailConfirmation.sentAt":new Date(0)}});
-  await request(app).post("/api/users/resend-verification").auth(access,{type:"bearer"}).expect(200);
-  await request(app).post("/api/users/verify-email").send({token:first.link.hash.slice(1),purpose:"verify"}).expect(400);
-  const confirmed=proof(1);
-  await request(app).post("/api/users/verify-email").send({email,code:confirmed.code,purpose:"verify"}).expect(200);
-  await request(app).post("/api/users/verify-email").send({token:confirmed.link.hash.slice(1),purpose:"verify"}).expect(400);
-  const prof=await request(app).patch("/api/users/profile").auth(access,{type:"bearer"}).send({fullName:"Cập nhật được",email:nextEmail}).expect(200);
-  assert.equal(prof.body.email,email);
-  assert.equal(outbox[2].to,nextEmail);
-  const change=proof(2);
-  await request(app).post("/api/users/verify-email").send({token:change.link.hash.slice(1),purpose:"change"}).expect(200);
-  await request(app).get("/api/auth/me").auth(access,{type:"bearer"}).expect(401);
-  async function requestRecovery(address:string) {
-    return (await request(app).post("/api/auth/forgot-password").send({email:address}).expect(200)).body;
+  const access = (await auth("/api/auth/login").expect(200)).body.accessToken;
+  await request(app)
+    .get("/api/auth/me")
+    .auth(access, { type: "bearer" })
+    .expect(200);
+  await request(app)
+    .patch("/api/users/profile")
+    .auth(access, { type: "bearer" })
+    .send({ fullName: "Bị khóa" })
+    .expect(403);
+  await request(app)
+    .patch("/api/users/change-password")
+    .auth(access, { type: "bearer" })
+    .send({ currentPassword: password, password: nextPassword })
+    .expect(403);
+  await request(app)
+    .post("/api/users/resend-verification")
+    .auth(access, { type: "bearer" })
+    .expect(429);
+  const first = proof(0),
+    wrong = first.code === "000000" ? "000001" : "000000";
+  for (let i = 0; i < 5; i++)
+    await request(app)
+      .post("/api/users/verify-email")
+      .send({ email, code: wrong, purpose: "verify" })
+      .expect(400);
+  await request(app)
+    .post("/api/users/verify-email")
+    .send({ email, code: first.code, purpose: "verify" })
+    .expect(400);
+  await User.updateOne(
+    { email },
+    { $set: { "emailConfirmation.sentAt": new Date(0) } },
+  );
+  await request(app)
+    .post("/api/users/resend-verification")
+    .auth(access, { type: "bearer" })
+    .expect(200);
+  await request(app)
+    .post("/api/users/verify-email")
+    .send({ token: first.link.hash.slice(1), purpose: "verify" })
+    .expect(400);
+  const confirmed = proof(1);
+  await request(app)
+    .post("/api/users/verify-email")
+    .send({ email, code: confirmed.code, purpose: "verify" })
+    .expect(200);
+  await request(app)
+    .post("/api/users/verify-email")
+    .send({ token: confirmed.link.hash.slice(1), purpose: "verify" })
+    .expect(400);
+  const prof = await request(app)
+    .patch("/api/users/profile")
+    .auth(access, { type: "bearer" })
+    .send({ fullName: "Cập nhật được", email: nextEmail })
+    .expect(200);
+  assert.equal(prof.body.email, email);
+  assert.equal(outbox[2].to, nextEmail);
+  const change = proof(2);
+  await request(app)
+    .post("/api/users/verify-email")
+    .send({ token: change.link.hash.slice(1), purpose: "change" })
+    .expect(200);
+  await request(app)
+    .get("/api/auth/me")
+    .auth(access, { type: "bearer" })
+    .expect(401);
+  async function requestRecovery(address: string) {
+    return (
+      await request(app)
+        .post("/api/auth/forgot-password")
+        .send({ email: address })
+        .expect(200)
+    ).body;
   }
-  assert.deepEqual(await requestRecovery("unknown@example.org"),await requestRecovery(nextEmail));
-  for(let i=0;i<40&&outbox.length<4;i++)await new Promise(resolve=>setTimeout(resolve,25));
-  const recovery=proof(3);
-  const accessBeforeReset=(await auth("/api/auth/login",nextEmail).expect(200)).body.accessToken;
-  await request(app).post("/api/auth/reset-password").send({email:nextEmail,code:recovery.code,password:nextPassword}).expect(200);
-  await request(app).post("/api/auth/reset-password").send({token:recovery.link.hash.slice(1),password}).expect(400);
-  await request(app).get("/api/auth/me").auth(accessBeforeReset,{type:"bearer"}).expect(401);
-  await auth("/api/auth/login",nextEmail).expect(401);
-  await auth("/api/auth/login",nextEmail,nextPassword).expect(200);
+  assert.deepEqual(
+    await requestRecovery("unknown@example.org"),
+    await requestRecovery(nextEmail),
+  );
+  for (let i = 0; i < 40 && outbox.length < 4; i++)
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  const recovery = proof(3);
+  const accessBeforeReset = (
+    await auth("/api/auth/login", nextEmail).expect(200)
+  ).body.accessToken;
+  await request(app)
+    .post("/api/auth/reset-password")
+    .send({ email: nextEmail, code: recovery.code, password: nextPassword })
+    .expect(200);
+  await request(app)
+    .post("/api/auth/reset-password")
+    .send({ token: recovery.link.hash.slice(1), password })
+    .expect(400);
+  await request(app)
+    .get("/api/auth/me")
+    .auth(accessBeforeReset, { type: "bearer" })
+    .expect(401);
+  await auth("/api/auth/login", nextEmail).expect(401);
+  await auth("/api/auth/login", nextEmail, nextPassword).expect(200);
 });

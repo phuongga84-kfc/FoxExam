@@ -1,0 +1,256 @@
+.phase-metrics,
+.grading-grid,
+.grade-sheet,
+.builder-layout,
+.outline-panel,
+.settings-map {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.phase-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  color: var(--sub);
+}
+.phase-metrics strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.grading-grid {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+.grading-grid .inlineform,
+.grade-controls form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.grading-grid :is(aside, div, label, select, input) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.grade-sheet {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 32%);
+  line-height: 1.7;
+}
+.grade-controls,
+.outline-panel,
+.settings-map,
+.rooms {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 12px;
+}
+.grade-controls,
+.outline-panel,
+.settings-map {
+  position: sticky;
+  top: 84px;
+  max-height: calc(100dvh - 180px);
+  overflow: auto;
+}
+.grade-controls textarea {
+  min-height: 120px;
+}
+.builder-layout {
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+.outline-panel,
+.settings-map {
+  gap: 6px;
+}
+.outline-panel button,
+.settings-map button {
+  white-space: normal;
+  text-align: left;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.outline-panel small {
+  display: block;
+  font-weight: 400;
+}
+.editor :is(.question-edit, .editor-config section, input, textarea, select) {
+  scroll-margin-block: 110px;
+}
+.editor .optionedit:has(:checked) {
+  background: color-mix(in srgb, #10b981 10%, transparent);
+  border-radius: 10px;
+}
+.content-tools label:has(input[type="file"]) {
+  display: inline-flex;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+.content-tools label input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.content-tools label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.result-summary progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.result-summary h2 {
+  font-size: 1.65rem;
+}
+.exam-context-menu {
+  max-height: 90dvh;
+  overflow: auto;
+}
+@media (min-width: 1100px) {
+  .editor .editor-config {
+    padding-left: 200px;
+  }
+  .settings-map {
+    float: left;
+    margin-left: -200px;
+    width: 184px;
+  }
+}
+@media (max-width: 1200px) {
+  .grade-sheet,
+  .builder-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .outline-panel,
+  .settings-map {
+    display: flex;
+    position: static;
+    overflow: auto;
+  }
+  .outline-panel > *,
+  .settings-map button {
+    flex: 0 0 145px;
+  }
+  .outline-panel small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .grade-controls {
+    position: static;
+    max-height: none;
+  }
+}
+@media (max-width: 900px) {
+  .grading-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor .editor-bottom {
+    position: static;
+  }
+}
+
+.phase-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.phase-table :is(td, th) {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 10px;
+}
+.more-exam summary {
+  cursor: pointer;
+  padding: 10px;
+  color: var(--sub);
+}
+.exam-context-menu button[role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.exam-context-menu button.danger {
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+}
+.editor
+  .optionedit:not(:focus-within):not(:hover)
+  .content-tools:not(:has(dialog[open], .content-preview)) {
+  opacity: 0.68;
+}
+.editor .editor-bottom {
+  position: static;
+}
+.editor .question-edit .optionedit {
+  display: grid;
+  grid-template-columns: 20px 18px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px;
+}
+.editor .optionedit > .content-tools {
+  grid-column: 1/-1;
+  grid-row: 2;
+}
+.editor .optionedit > .answer-letter {
+  cursor: grab;
+}
+.editor
+  .optionedit:not(:focus-within)
+  > .content-tools:not(:has(dialog[open], .content-preview, progress)) {
+  display: none;
+}
+.editor .optionedit input {
+  min-width: 0;
+}
+.editor .question-edit .optionedit > button {
+  min-height: 36px;
+}
+.editor .question-edit .optionedit:focus-within {
+  outline: 1px solid var(--accent);
+}
+
+.author-text .actions {
+  gap: 4px;
+  margin: 12px 0 4px;
+}
+.author-text .actions button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px 8px;
+}
+.author-text button:first-child {
+  font-weight: 800;
+}
+.author-text button:nth-child(2) {
+  font-style: italic;
+}
+.author-text button:nth-child(3) {
+  text-decoration: underline;
+}
+.draft-status:not(:empty) {
+  margin-bottom: 8px;
+  color: var(--sub);
+}
+
+.author-edit {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.author-edit:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.author-edit [data-token] {
+  padding: 0 0.2em;
+}

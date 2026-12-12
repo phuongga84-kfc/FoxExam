@@ -29,6 +29,7 @@ test("Thư viện, quyền tham gia, di chuyển, thùng rác và thống kê", 
   await button(p, "Lưu bản nháp").click();
   const orig = p.getByRole("heading", { name: name("Library"), exact: true });
   await expect(orig).toBeVisible();
+ await p.locator(".more-exam summary").click();
   await button(p, "Nhân bản").click();
   const copied = name("Library") + " (bản sao)";
   await expect(p.locator("main h1")).toHaveText(copied);
@@ -53,6 +54,7 @@ test("Thư viện, quyền tham gia, di chuyển, thùng rác và thống kê", 
   await expect.soft(link(g, "Đăng nhập để thi")).toBeVisible({ timeout: 2000 });
   await p.goto("/app/exams");
   await link(p, name("Copy")).click();
+ await p.locator(".more-exam summary").click();
   await button(p, "Xóa đề").click();
   await button(p, "Xác nhận").click();
   await expect(p).toHaveURL(/app\/exams$/);

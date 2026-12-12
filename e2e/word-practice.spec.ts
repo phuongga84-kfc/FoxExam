@@ -22,7 +22,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(page.getByLabel("Tên đề thi")).toHaveValue("Số học");
  await page.getByRole("button",{name:"Tiếp tục"}).click();
  await page.getByLabel("Ai được phép làm?").selectOption("public");
- await page.getByRole("button",{name:"Áp dụng preset THPT"}).click();
+ page.once("dialog",d=>d.accept()); await page.getByRole("button",{name:"Áp dụng preset THPT"}).click();
  await page.getByLabel("Điểm đạt").fill("0");
  await page.getByRole("combobox",{name:"Chế độ",exact:true}).selectOption("practice");
  await page.getByLabel("Luyện lại câu sai hoặc bỏ qua").check();
@@ -60,6 +60,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(g.getByLabel("Trả lời ngắn")).toHaveValue("0,5");
  await expect(g.getByRole("heading",{name:"Chính xác!"})).toBeVisible();
  await ctx.setOffline(true);
+ await page.locator(".more-exam summary").click();
  await page.getByRole("button",{name:"Xóa đề",exact:true}).click();await page.getByRole("button",{name:"Xác nhận"}).click();
  await g.getByRole("button",{name:"Hoàn thành"}).click();
  await expect(g.getByRole("alert")).toContainText("Đang chờ kết nối");
@@ -73,7 +74,9 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(g.getByRole("heading",{name:"0.5 / 1.75 điểm"})).toBeVisible();
  await page.getByRole("button",{name:"Thùng rác"}).click();
  await page.getByRole("row").filter({hasText:"Số học"}).click({button:"right"});
+ const restored=page.waitForResponse(r=>r.url().endsWith("/restore")&&r.request().method()==="POST");
  await page.getByRole("menuitem",{name:"Khôi phục"}).click();
+ expect((await restored).ok()).toBe(true);
  await page.getByRole("button",{name:"Thư viện gốc"}).click();
  await expect(page.getByRole("row").filter({hasText:"Số học"})).toContainText("Bản nháp");
  await page.getByRole("link",{name:"Số học",exact:true}).click();
@@ -100,6 +103,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await expect(row).not.toContainText("Bản nháp");
  await row.click({button:"right"});
  await page.getByRole("menuitem",{name:"Nhân bản"}).click();
+ await page.locator(".more-exam summary").click();
  await expect(page.getByRole("button",{name:"Nhân bản"})).toBeVisible();
  await page.goto("/app/exams");
  await page.getByRole("checkbox",{name:"Chọn Số học",exact:true}).check();

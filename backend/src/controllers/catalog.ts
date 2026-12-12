@@ -151,19 +151,42 @@ export const editExam = action(async (req) => {
   const a = actor(req),
     v = examInput.parse(req.body);
   await catalog.validateClasses(v, a);
+  const version = z
+    .string()
+    .datetime()
+    .optional()
+    .parse(req.get("X-Exam-Version"));
+  const scope = {
+    _id: id.parse(req.params.id),
+    teacherId: a.id,
+    status: { $ne: "trashed" },
+  };
+  const updated = await Exam.findOneAndUpdate(
+    { ...scope, ...(version ? { updatedAt: new Date(version) } : {}) },
+    { $set: v },
+    { new: true },
+  );
+  if (!updated && version) need(await Exam.exists(scope));
   return need(
-    await Exam.findOneAndUpdate(
-      { _id: id.parse(req.params.id), teacherId: a.id,status:{$ne:"trashed"} },
-      { $set: v },
-      { new: true },
-    ),
+    updated,
+    version ? 409 : 404,
+    version
+      ? "Đề đã thay đổi. Tải lại trước khi cập nhật."
+      : "Không tìm thấy đề thi",
   );
 });
-export const examStatus = (status: "published" | "archived" | "trashed" | "draft", from?: "published") =>
+export const examStatus = (
+  status: "published" | "archived" | "trashed" | "draft",
+  from?: "published",
+) =>
   action(async (req) =>
     need(
       await Exam.findOneAndUpdate(
-        { _id: id.parse(req.params.id), teacherId: actor(req).id, status:from ?? (status==="draft"?"trashed":{$ne:"trashed"}) },
+        {
+          _id: id.parse(req.params.id),
+          teacherId: actor(req).id,
+          status: from ?? (status === "draft" ? "trashed" : { $ne: "trashed" }),
+        },
         { status },
         { new: true },
       ),

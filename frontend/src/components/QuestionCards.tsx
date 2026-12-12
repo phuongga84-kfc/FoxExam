@@ -1,4 +1,4 @@
-import { ContentTools } from "./RichText";
+import { AuthorText, ContentTools } from "./RichText";
 import type { Question } from "../types";
 export function QuestionCards({
   offset = 0,
@@ -13,6 +13,16 @@ export function QuestionCards({
 }) {
   function update(i: number, v: Partial<Question>) {
     set(questions.map((item, n) => (n === i ? { ...item, ...v } : item)));
+  }
+  function reorder(i: number, from: number, to: number) {
+    const q = questions[i];
+    if (to === from || to < 0 || to >= q.options.length) return;
+    const order = q.options.map((_, k) => k);
+    order.splice(to, 0, ...order.splice(from, 1));
+    update(i, {
+      options: order.map((k) => q.options[k]),
+      correct: q.correct.map((k) => order.indexOf(k)).sort((a, b) => a - b),
+    });
   }
   function move(i: number, step: number) {
     const next = [...questions];
@@ -64,14 +74,12 @@ export function QuestionCards({
             </div>
           </div>
           {transfer?.(i)}
-          <label>
-            Nội dung
-            <textarea
-              value={q.text}
-              required
-              onChange={(ev) => update(i, { text: ev.target.value })}
-            />
-          </label>
+          <AuthorText
+            label="Nội dung"
+            required
+            value={q.text}
+            set={(text) => update(i, { text })}
+          />
           <ContentTools value={q.text} set={(text) => update(i, { text })} />
           <label>
             Chủ đề
@@ -207,7 +215,7 @@ export function QuestionCards({
             </small>
           )}
           {q.options.map((o, n) => (
-            <div className="optionedit" key={n}>
+            <div className="optionedit" key={n} data-answer={n}>
               <input
                 aria-label={"Đúng " + (n + 1)}
                 type={q.type === "single" ? "radio" : "checkbox"}
@@ -224,9 +232,44 @@ export function QuestionCards({
                   })
                 }
               />
-              <span aria-hidden className="answer-letter">
+              <button
+                type="button"
+                className="answer-letter"
+                aria-label={"Di chuyển lựa chọn " + String.fromCharCode(65 + n)}
+                title="Kéo hoặc dùng phím mũi tên lên, xuống"
+                style={{ touchAction: "none", minWidth: 0, padding: 0 }}
+                onPointerDown={(ev) => {
+                  if (ev.button === 0) {
+                    ev.preventDefault();
+                    ev.currentTarget.setPointerCapture(ev.pointerId);
+                  }
+                }}
+                onPointerUp={(ev) => {
+                  const handle = ev.currentTarget;
+                  if (!handle.hasPointerCapture(ev.pointerId)) return;
+                  const target = document
+                    .elementFromPoint(ev.clientX, ev.clientY)
+                    ?.closest<HTMLElement>("[data-answer]");
+                  if (
+                    target &&
+                    target.closest(".question-edit") ===
+                      handle.closest(".question-edit")
+                  )
+                    reorder(i, n, Number(target.dataset.answer));
+                }}
+                onKeyDown={(ev) => {
+                  if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+                  ev.preventDefault();
+                  const to = n + (ev.key === "ArrowUp" ? -1 : 1);
+                  const root = ev.currentTarget.closest(".question-edit");
+                  reorder(i, n, to);
+                  root
+                    ?.querySelectorAll<HTMLButtonElement>(".answer-letter")
+                    [to]?.focus();
+                }}
+              >
                 {String.fromCharCode(65 + n)}
-              </span>
+              </button>
               <input
                 required
                 aria-label={"Đáp án " + (n + 1)}
@@ -275,13 +318,11 @@ export function QuestionCards({
           >
             Thêm đáp án
           </button>
-          <label>
-            Giải thích
-            <textarea
-              value={q.explanation}
-              onChange={(ev) => update(i, { explanation: ev.target.value })}
-            />
-          </label>
+          <AuthorText
+            label="Giải thích"
+            value={q.explanation}
+            set={(explanation) => update(i, { explanation })}
+          />
           <ContentTools
             value={q.explanation}
             set={(explanation) => update(i, { explanation })}

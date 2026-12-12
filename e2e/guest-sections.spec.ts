@@ -90,6 +90,13 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     await expect(
       page.getByRole("link", { name: /10 điểm · Xem bài/ }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Kết quả", exact: true }).click();
+    const sorted = page.waitForResponse(
+      (r) => r.url().includes("/results?") && r.url().includes("order=desc"),
+    );
+    await page.getByRole("combobox", { name:"Sắp xếp",exact:true }).selectOption("desc");
+    expect((await sorted).ok()).toBe(true);
+    await expect(page.locator(".phase-table tbody")).toContainText("Minh An");
     await page.goto("/app/exams");
     await page.getByRole("button", { name: "Luyện tập", exact: true }).click();
     await expect(page.getByRole("link", { name: "Ôn số học" })).toBeVisible();

@@ -13,7 +13,7 @@ export function Results() {
     q = useData<Page<Row>>("/results?limit=20&page=" + page + "&" + filters);
   return (
     <>
-      <Head title="Kết quả thi">
+      <Head title="Kết quả thi">{teacher&&<Link className="button" to="/app/essays">Bài chờ chấm</Link>}
         {teacher && (
           <button
             onClick={() =>

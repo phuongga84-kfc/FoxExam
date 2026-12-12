@@ -436,7 +436,7 @@ export async function result(r: Run, teacher: boolean) {
             type: q.type,
             answer: r.answers[i],
             ...(q.type !== "essay" && (teacher || r.settings.showCorrect)
-              ? { correct: q.correct, accepted: q.accepted }
+              ? { correct: q.correct, accepted: q.accepted, ...reviewState(q,r.answers[i]) }
               : {}),
             ...(teacher || r.settings.showExplanation
               ? { explanation: q.explanation }
@@ -445,6 +445,10 @@ export async function result(r: Run, teacher: boolean) {
         }
       : {}),
   };
+}
+function reviewState(q:Parameters<typeof grade>[0],a:Parameters<typeof grade>[1]){
+const g=grade(q,a);
+return {outcome:!g.complete?"blank":g.correct?"correct":"wrong"};
 }
 export async function practice(req: Request, id: string) {
   const r = await owned(req, id);

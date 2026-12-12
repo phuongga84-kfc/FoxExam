@@ -1,5 +1,15 @@
 import { Dialog, Status, useDelayed } from "./Workspace";
-import { Plus, Trash2, FolderOpen } from "lucide-react";
+import {
+  Eye,
+  Pencil,
+  Copy,
+  Link2,
+  ClipboardCheck,
+  Send,
+  Plus,
+  Trash2,
+  FolderOpen,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Folder as FolderIcon, FileText } from "lucide-react";
@@ -78,6 +88,15 @@ export function ExamLibrary() {
             "Đã sao chép liên kết",
           ),
       },
+      { label: "Xem chi tiết", run: () => nav("/app" + path) },
+      ...(e.hasEssay || e.pending
+        ? [
+            {
+              label: "Chấm tự luận",
+              run: () => nav("/app" + path + "?grading"),
+            },
+          ]
+        : []),
       { label: "Chỉnh sửa", run: () => nav("/app" + path + "/edit") },
       {
         label: "Nhân bản",
@@ -425,7 +444,10 @@ export function ExamLibrary() {
                       </td>
                       <td>
                         <Link to={"/app/exams/" + e._id}>
-                          <FileText size={15} /> {e.title}
+                          <FileText size={15} /> {e.title}{" "}
+                          {e.pending ? (
+                            <small> · {e.pending} bài chờ chấm</small>
+                          ) : null}
                         </Link>
                         <button
                           className="exam-options"
@@ -482,7 +504,12 @@ export function ExamLibrary() {
           className="exam-context-menu"
           style={{ left: menu.x, top: menu.y }}
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
+            // WebKit can blur a focused button before dispatching its click.
+            // Outside pointer presses are handled by the window listener.
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            )
               setMenu(null);
           }}
           onKeyDown={(event) => {
@@ -506,6 +533,7 @@ export function ExamLibrary() {
         >
           {menuActions(menu.exam).map((item) => (
             <button
+              className={item.label === "Xóa đề" ? "danger" : ""}
               role="menuitem"
               key={item.label}
               onClick={() => {
@@ -513,6 +541,20 @@ export function ExamLibrary() {
                 void item.run();
               }}
             >
+              {(() => {
+                const Icon =
+                  (
+                    {
+                      "Xem chi tiết": Eye,
+                      "Chỉnh sửa": Pencil,
+                      "Nhân bản": Copy,
+                      "Sao chép liên kết": Link2,
+                      "Chấm tự luận": ClipboardCheck,
+                      "Xóa đề": Trash2,
+                    } as Record<string, typeof Eye>
+                  )[item.label] ?? Send;
+                return <Icon size={16} aria-hidden />;
+              })()}{" "}
               {item.label}
             </button>
           ))}

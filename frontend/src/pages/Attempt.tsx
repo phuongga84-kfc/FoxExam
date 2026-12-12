@@ -280,6 +280,7 @@ const gradingLabels = {
 };
 export function ResultPage() {
   const { id } = useParams(),
+    [filter, select] = useState(""),
     path = "/attempts/" + id + "/result",
     q = useQuery<Result>({
       queryKey: [path],
@@ -296,7 +297,14 @@ export function ResultPage() {
     <main className="room">
       <Logo />
       <Head eyebrow="KẾT QUẢ BÀI THI" title={r.title!} />
-      <section className="panel">
+      <section className="panel result-summary">
+        {r.score != null && !!r.maxScore && (
+          <progress
+            aria-label="Điểm đạt được"
+            max={r.maxScore}
+            value={r.score}
+          />
+        )}
         <h2>
           {r.score !== undefined
             ? r.score + " / " + r.maxScore + " điểm"
@@ -365,71 +373,94 @@ export function ResultPage() {
           <Ranking id={r.examId} />
         </details>
       )}
-      {r.questions?.map((q, i) => (
-        <section className="panel" key={i}>
-          <h2>
+      {r.questions?.some((q) => q.outcome) && (
+        <nav className="actions panel" aria-label="Lọc bài làm">
+          {Object.entries({
+            "": "Tất cả",
+            correct: "Đúng",
+            wrong: "Sai",
+            blank: "Chưa hoàn thành",
+          }).map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={filter === key}
+              onClick={() => select(key)}
+            >
+              {label} ·{" "}
+              {r.questions!.filter((q) => !key || q.outcome === key).length}
+            </button>
+          ))}
+        </nav>
+      )}
+      {r.questions?.map((q, i) =>
+        filter && q.outcome !== filter ? null : (
+          <section className="panel" key={i}>
+            <h2>
+              {questionPosition(r, i).first && (
+                <small>{questionPosition(r, i).heading}</small>
+              )}
+              {questionPosition(r, i).number}. <RichText value={q.text} />
+            </h2>
             {questionPosition(r, i).first && (
-              <small>{questionPosition(r, i).heading}</small>
+              <RichText value={questionPosition(r, i).material ?? ""} />
             )}
-            {questionPosition(r, i).number}. <RichText value={q.text} />
-          </h2>
-          {questionPosition(r, i).first && (
-            <RichText value={questionPosition(r, i).material ?? ""} />
-          )}
-          <p>
-            {q.type === "essay" ? "Bài làm" : "Đã chọn"}{" "}
-            <RichText
-              value={
-                typeof q.answer === "string"
-                  ? q.answer
-                  : q.answer
-                      .map((n) =>
-                        q.type === "boolean"
-                          ? q.options[Math.floor(n / 2)] +
-                            ": " +
-                            (n % 2 ? "Đúng" : "Sai")
-                          : q.options[n],
-                      )
-                      .join(", ") || "—"
-              }
-            />
-          </p>
-          {q.type !== "essay" && q.correct && (
             <p>
-              Đáp án đúng{" "}
+              {q.type === "essay" ? "Bài làm" : "Đã chọn"}{" "}
               <RichText
                 value={
-                  q.accepted?.join(" | ") ??
-                  (q.type === "boolean"
-                    ? q.options.map(
-                        (v, i) =>
-                          v + ": " + (q.correct!.includes(i) ? "Đúng" : "Sai"),
-                      )
-                    : q.correct.map((n) => q.options[n])
-                  ).join(", ")
+                  typeof q.answer === "string"
+                    ? q.answer
+                    : q.answer
+                        .map((n) =>
+                          q.type === "boolean"
+                            ? q.options[Math.floor(n / 2)] +
+                              ": " +
+                              (n % 2 ? "Đúng" : "Sai")
+                            : q.options[n],
+                        )
+                        .join(", ") || "—"
                 }
               />
             </p>
-          )}
-          {q.bookmarkable && (
-            <button
-              onClick={() =>
-                task(
-                  () => api.post("/bookmarks/" + id, { index: i }),
-                  "Đã lưu vào sổ tay",
-                )
-              }
-            >
-              Lưu câu sai
-            </button>
-          )}
-          {q.explanation && (
-            <p>
-              <RichText value={q.explanation} />
-            </p>
-          )}
-        </section>
-      ))}
+            {q.type !== "essay" && q.correct && (
+              <p>
+                Đáp án đúng{" "}
+                <RichText
+                  value={
+                    q.accepted?.join(" | ") ??
+                    (q.type === "boolean"
+                      ? q.options.map(
+                          (v, i) =>
+                            v +
+                            ": " +
+                            (q.correct!.includes(i) ? "Đúng" : "Sai"),
+                        )
+                      : q.correct.map((n) => q.options[n])
+                    ).join(", ")
+                  }
+                />
+              </p>
+            )}
+            {q.bookmarkable && (
+              <button
+                onClick={() =>
+                  task(
+                    () => api.post("/bookmarks/" + id, { index: i }),
+                    "Đã lưu vào sổ tay",
+                  )
+                }
+              >
+                Lưu câu sai
+              </button>
+            )}
+            {q.explanation && (
+              <p>
+                <RichText value={q.explanation} />
+              </p>
+            )}
+          </section>
+        ),
+      )}
       <Link to="/">Về FoxExam</Link>
     </main>
   );

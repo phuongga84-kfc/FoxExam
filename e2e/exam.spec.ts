@@ -39,6 +39,16 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
     "Câu 1. 2 + 2 bằng bao nhiêu?\n*A. 4\nB. 5\nLời giải: Hai cộng hai bằng bốn.",
   );
   await page.getByLabel("Trọng số điểm").fill("3");
+  const handles = page.locator(".answer-letter");
+  await handles.first().dragTo(handles.nth(1));
+  await expect(page.getByLabel("Đáp án 2", { exact: true })).toHaveValue("4");
+  await expect(page.getByLabel("Đúng 2", { exact: true })).toBeChecked();
+  await handles.nth(1).dragTo(handles.first());
+  await expect(page.getByLabel("Đúng 1", { exact: true })).toBeChecked();
+  await handles.first().press("ArrowDown");
+  await expect(page.getByLabel("Đúng 2",{exact:true})).toBeChecked();
+  await handles.nth(1).press("ArrowUp");
+  await expect(page.getByLabel("Đúng 1",{exact:true})).toBeChecked();
   await checkTheme(page, ".question-edit");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Văn bản", exact: true }).click();
@@ -64,7 +74,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await page.getByLabel("Môn học").fill("Toán");
   await page.getByLabel("Mục đích").fill("Ôn tập");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByLabel("Lớp được giao").selectOption({ label: "Lớp Đại số" });
+  await page.getByRole("checkbox", { name: "Lớp Đại số", exact: true }).check();
   await page.getByLabel("Thời gian (phút)").fill("4");
   await page.getByRole("button", { name: "Lưu bản nháp" }).click();
   await page.getByRole("link", { name: "Chỉnh sửa" }).click();
@@ -134,6 +144,10 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await expect(
     learner.getByRole("heading", { name: "10 / 10 điểm" }),
   ).toBeVisible();
+  await learner.screenshot({
+    fullPage: true,
+    path: "reports/phase2/result-mobile.png",
+  });
   await checkTheme(learner, ".panel");
   await page.goto("/app/results");
   await expect(page.locator(".results tbody")).toContainText("10 / 10");

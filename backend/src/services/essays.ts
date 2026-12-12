@@ -43,13 +43,61 @@ export const list = action(async (req) => {
   };
   const [items, total] = await Promise.all([
     Attempt.find(filter)
-      .select("name title submittedAt")
+      .select("name title submittedAt examId essays.status")
       .sort({ submittedAt: 1, _id: 1 })
       .skip((p.page - 1) * p.limit)
       .limit(p.limit),
     Attempt.countDocuments(filter),
   ]);
-  return { items, total };
+  return {
+    items: items.map(
+      ({ _id, name, title, submittedAt, examId, essays = [] }) => ({
+        _id,
+        name,
+        title,
+        submittedAt,
+        examId,
+        done: essays.filter((e) => e.status === "finalized").length,
+        count: essays.length,
+      }),
+    ),
+    total,
+  };
+});
+export const saveFeedbackDraft = action(async (req) => {
+  const attemptId = id.parse(req.params.id);
+  const index = z.coerce.number().int().nonnegative().parse(req.params.index);
+  const body = z
+    .object({ text: z.string().max(4000), version: id.nullable() })
+    .parse(req.body);
+  const scope = {
+    _id: attemptId,
+    teacherId: actor(req).id,
+    status: "submitted",
+  };
+  const run = need(
+    await Attempt.findOne({
+      ...scope,
+      essays: { $elemMatch: { index } },
+    }).select("essays.index"),
+  );
+  const position = run.essays!.findIndex((row) => row.index === index);
+  const field = "essays." + position;
+  const draft = { text: body.text, version: randomUUID() };
+  need(
+    await Attempt.findOneAndUpdate(
+      {
+        ...scope,
+        [field + ".index"]: index,
+        [field + ".status"]: { $ne: "finalized" },
+        [field + ".feedbackDraft.version"]: body.version,
+      },
+      { $set: { [field + ".feedbackDraft"]: draft }, $inc: { revision: 1 } },
+    ),
+    409,
+    "Nhận xét đã thay đổi hoặc bài đã chốt. Hãy tải lại để xem phiên bản mới.",
+  );
+  return draft;
 });
 export const detail = action(async (req) => {
   const run = need(
@@ -60,6 +108,7 @@ export const detail = action(async (req) => {
     }),
   );
   return {
+    examId: run.examId,
     revision: run.revision,
     title: run.title,
     name: run.name,
@@ -85,6 +134,7 @@ function finalize(
     gradedBy: by,
     finalizedAt: at,
   });
+  delete row.feedbackDraft;
   row.history.push({ score, feedback, at, by });
   const rows = run.essays!;
   if (!rows.every((e) => e.status === "finalized")) return { essays: rows };

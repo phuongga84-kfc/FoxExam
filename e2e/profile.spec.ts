@@ -29,9 +29,13 @@ test("hồ sơ chưa xác minh vẫn vào được ứng dụng và mở trang q
   await expect(page.getByLabel("Mã xác thực 6 chữ số")).toBeEditable();
   await avatar.click();
   await logout.click();
+  await expect(page).toHaveURL("/");
   await page.goto("/app/account");
   await expect(page).toHaveURL("/login");
   await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Quên mật khẩu" }),
+  ).toBeVisible();
   await page.getByLabel("Email").fill("profile@example.test");
   await page.getByRole("button", { name: "Gửi yêu cầu" }).click();
   await expect(

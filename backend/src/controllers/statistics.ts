@@ -43,17 +43,33 @@ function filter(req: Request): Scope {
 }
 export const results = action(async (req) => {
   const scope = filter(req),
-    p = paging.parse(req.query);
+    p = paging
+      .extend({ order: z.enum(["asc", "desc"]).optional() })
+      .parse(req.query),
+    teacher = actor(req).role === "teacher";
   const rows = await Attempt.find(scope)
     .select(
-      "name title examId userId startedAt submittedAt status score maxScore settings.showScore",
+      "name title examId userId startedAt submittedAt status score maxScore settings.showScore" +
+        (teacher ? " essays.status" : ""),
     )
-    .sort({ startedAt: -1 })
+    .sort(
+      teacher && p.order
+        ? { score: p.order === "asc" ? 1 : -1, _id: 1 }
+        : { startedAt: -1, _id: 1 },
+    )
     .skip((p.page - 1) * p.limit)
     .limit(p.limit);
   return {
     items: rows.map((r) => ({
       ...r.toObject(),
+      essays: undefined,
+      ...(teacher && r.essays?.length
+        ? {
+            essayState: r.essays.every((e) => e.status === "finalized")
+              ? "done"
+              : "pending",
+          }
+        : {}),
       score:
         actor(req).role === "teacher" || r.settings.showScore
           ? r.score

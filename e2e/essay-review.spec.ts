@@ -94,14 +94,140 @@ test("công thức trong đề tự luận, nộp bài, duyệt và lịch sử"
     await learner.getByRole("button", { name: "Nộp bài", exact: true }).click();
     await learner.getByRole("button", { name: "Xác nhận" }).click();
     await expect(learner.getByText(/Chờ giáo viên chấm/)).toBeVisible();
-    await page.goto("/app/essays");
-    await page.getByRole("link", { name: /Tự luận đại số/ }).click();
+    await page.reload();
+    await page.getByRole("button", { name: "Chấm tự luận (1)" }).click();
+    await expect(
+      page.getByRole("link", { name: /Tự luận student/ }),
+    ).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      fullPage: true,
+      path: "reports/phase2/after-detail.png",
+    });
+    await page.getByRole("link", { name: /Tự luận student/ }).click();
     await expect(page.locator(".image-preview img")).toHaveCount(2);
+    for (const width of [1920, 1366, 768, 390, 360]) {
+      await page.setViewportSize({
+        width,
+        height:
+          width === 1920
+            ? 1080
+            : width === 1366
+              ? 768
+              : width === 768
+                ? 1024
+                : width === 390
+                  ? 844
+                  : 800,
+      });
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        await expect(page.getByLabel("Điểm giáo viên")).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          fullPage: true,
+          path: "reports/phase2/review-" + width + "-" + colorScheme + ".png",
+        });
+        expect
+          .soft(await page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(width);
+      }
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const field = page.getByLabel("Điểm giáo viên");
+    for (const invalid of ["-1", "2"]) {
+      await field.fill(invalid);
+
+      expect(
+        await field.evaluate(
+          (input) => !(input as HTMLInputElement).validity.valid,
+        ),
+      ).toBe(true);
+    }
+    const comment = page.getByRole("textbox", {
+      name: "Nhận xét",
+      exact: true,
+    });
+    await comment.fill("Ghi chú nháp");
+    await expect(page.getByText("Đã tự lưu nhận xét")).toBeVisible();
+    const studentView = await learner.request.get(
+      "/api/attempts/" + run + "/result",
+      { headers: student },
+    );
+    expect(studentView.ok()).toBeTruthy();
+    expect(await studentView.text()).not.toContain("Ghi chú nháp");
+    await page.reload();
+    await expect(comment).toHaveValue("Ghi chú nháp");
     await page.getByLabel("Điểm giáo viên").fill("1");
-    await page.getByLabel("Nhận xét", { exact: true }).fill("Lập luận rõ.");
+    await page
+      .getByRole("textbox", { name: "Nhận xét", exact: true })
+      .fill("Lập luận rõ.");
+    const dismissed = page
+      .waitForEvent("dialog", { timeout: 8000 })
+      .then(async (d) => {
+        const message = d.message();
+        await d.dismiss();
+        expect(message).toContain("nhận xét");
+      });
+    await page
+      .getByRole("button", { name: "Nội dung đề", exact: true })
+      .click();
+    await dismissed;
+    await expect(
+      page.getByRole("textbox", { name: "Nhận xét", exact: true }),
+    ).toHaveValue("Lập luận rõ.");
+    await expect(page.getByText("Đã tự lưu nhận xét")).toBeVisible();
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Xác nhận điểm" }).click();
     await expect(page.getByText("Lịch sử chấm")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Chấm tự luận (0)" }),
+    ).toBeVisible();
+    const other = await browser.newContext({ baseURL });
+    try {
+      const second = await other.newPage(),
+        secondAuth = await register(second, "student", "-next");
+      const opened = await second.request.post(
+        "/api/exams/" + examId + "/start",
+        { headers: secondAuth, data: {} },
+      );
+      expect(opened.ok()).toBeTruthy();
+      const nextId = (await opened.json())._id;
+      await second.goto("/attempt/" + nextId);
+      await second.getByLabel("Bài làm tự luận").fill("Lời giải thứ hai");
+      await second
+        .getByRole("button", { name: "Nộp bài", exact: true })
+        .click();
+      await second.getByRole("button", { name: "Xác nhận" }).click();
+      await expect(second.getByText(/Chờ giáo viên chấm/)).toBeVisible();
+      const room = await page.request.post("/api/classes", {
+        headers: teacher,
+        data: { name: "FOXTEST Lớp lọc" },
+      });
+      expect(room.ok()).toBeTruthy();
+      const classId = (await room.json())._id;
+      await page.reload();
+      const filter = page.getByRole("combobox", { name: "Lớp", exact: true });
+      await filter.selectOption(classId);
+      await page.getByRole("button", { name: "Lọc", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp("classId=" + classId));
+      const noMatch = page
+        .waitForEvent("dialog", { timeout: 12000 })
+        .then(async (dialog) => {
+          const feedback = dialog.message();
+          await dialog.accept();
+          expect(feedback).toContain("Không còn bài");
+        });
+      await page.getByRole("button", { name: "Bài chờ tiếp theo" }).click();
+      await noMatch;
+      await filter.selectOption("");
+      await page.getByRole("button", { name: "Lọc", exact: true }).click();
+      await page.getByRole("button", { name: "Bài chờ tiếp theo" }).click();
+      await expect(page).toHaveURL(new RegExp("grading=" + nextId));
+      await expect(page.getByText("Lời giải thứ hai")).toBeVisible();
+    } finally {
+      await other.close();
+    }
     await learner.bringToFront();
     await expect(learner.getByText("Điểm chính thức")).toBeVisible({
       timeout: 15000,
@@ -169,4 +295,47 @@ test("Gemini tự chốt điểm sau khi nộp, không cần giáo viên duyệt
   } finally {
     await ctx.close();
   }
+});
+
+test("định dạng, tự lưu, khôi phục và ngăn ghi đè bản nháp", async ({
+  page,
+}) => {
+  const teacher = await register(page, "teacher", "-autosave");
+  await page.goto("/app/exams/new");
+  const field = page.getByRole("textbox", { name: "Nội dung", exact: true });
+  await field.fill("Đại số");
+  await field.selectText();
+  await page.getByRole("button", { name: "In đậm · Nội dung" }).click();
+  await expect(page.locator(".author-edit :is(strong,b)")).toHaveText("Đại số");
+  await expect(page.getByText("Đã tự lưu trên máy chủ")).toBeVisible({
+    timeout: 10000,
+  });
+  const stale = await page.request.put("/api/author-drafts/new", {
+    headers: teacher,
+    data: { revision: null, snapshot: "{}" },
+  });
+  expect(stale.status()).toBe(409);
+  await page.screenshot({
+    path:
+      "reports/phase2/author-" +
+      page.context().browser()!.browserType().name() +
+      ".png",
+    fullPage: true,
+  });
+  page.once("dialog", (d) => d.accept());
+  await page.reload();
+  await page.getByRole("button", { name: "Khôi phục bản tự lưu" }).click();
+  await expect(field.locator("strong")).toHaveText("Đại số");
+  await page
+    .getByRole("textbox", { name: "Văn bản đề thi" })
+    .fill("Câu 1. ⟦b:Đại số⟧\n*A. 4\nB. 5");
+  await page.getByRole("button", { name: "Tiếp tục" }).click();
+  await page.getByLabel("Tên đề thi").fill("FOXTEST Đại số");
+  await page.getByLabel("Môn học").fill("Toán");
+  await expect(page.getByText("Đã tự lưu trên máy chủ")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.reload();
+  await page.getByRole("button", { name: "Khôi phục bản tự lưu" }).click();
+  await expect(page.getByLabel("Tên đề thi")).toHaveValue("FOXTEST Đại số");
+  await expect(page.getByLabel("Môn học")).toHaveValue("Toán");
 });

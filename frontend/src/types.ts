@@ -8,6 +8,7 @@ export type User = {
   status: string;
 };
 export type Row = {
+ examId?:string; userId?:string;essayState?:"pending"|"done";
   _id: string;
   name?: string;
   fullName?: string;
@@ -43,6 +44,7 @@ export type SectionView = {
   restartNumbers?: boolean;
 };
 export type Exam = {
+  hasEssay?:boolean; pending?:number;
   _id: string;
   sections?: Section[];
   updatedAt: string;
@@ -135,7 +137,7 @@ export type Result = Row &
       text: string;
       options: string[];
       type:Question["type"]; accepted?:string[];
-      bookmarkable?:boolean;answer: Answer;
+      outcome?:"blank"|"correct"|"wrong";bookmarkable?:boolean;answer: Answer;
       correct?: number[];
       explanation?: string;
     }[];
