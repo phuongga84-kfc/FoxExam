@@ -88,6 +88,31 @@ test("Smart Learning", async ({ browser, baseURL }) => {
     "/exams",
     {
       ...paper,
+      questions: [
+        paper.questions[0],
+        {
+          text: "Một nửa",
+          type: "short",
+          options: [],
+          correct: [],
+          accepted: ["1/2"],
+          points: 1,
+        },
+        {
+          text: "Đánh giá các ý",
+          type: "boolean",
+          options: ["a", "b", "c", "d"],
+          correct: [0, 2],
+          points: 1,
+        },
+        {
+          text: "Chọn hai đáp án",
+          type: "multiple",
+          options: ["A", "B", "C"],
+          correct: [0, 2],
+          points: 1,
+        },
+      ],
       settings: {
         ...paper.settings,
         showCorrect: false,
@@ -135,12 +160,18 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       await p.getByRole("radio").first().waitFor();
       // Hold the first response until both feedback and the next question are visible.
       let release!: () => void;
-      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
       if (student) {
-        await p.route("**/practice", async route => {
-          await gate;
-          await route.continue();
-        }, { times: 1 });
+        await p.route(
+          "**/practice",
+          async (route) => {
+            await gate;
+            await route.continue();
+          },
+          { times: 1 },
+        );
       }
       const shot = async (name: string) => {
         await p.evaluate(() => {
@@ -393,6 +424,60 @@ test("Smart Learning", async ({ browser, baseURL }) => {
         const view = await post(url);
         expect(view.questions[0].grading).toBeUndefined();
         if (item === hidden) {
+          const room = await c.newPage();
+          room.setDefaultTimeout(8000);
+          let resume!: () => void;
+          const held = new Promise<void>((resolve) => {
+            resume = resolve;
+          });
+          await room.route("**/practice", async (route) => {
+            await held;
+            await route.continue();
+          });
+          await room.goto(url.replace("/attempts/", "/attempt/"));
+          try {
+            for (let j = 0; j < 4; j++) {
+              if (j === 0) await room.getByRole("radio").nth(1).check();
+              if (j === 1) await room.getByLabel("Trả lời ngắn").fill("0,5");
+              if (j === 2)
+                for (const [k, name] of [
+                  "Đúng",
+                  "Sai",
+                  "Đúng",
+                  "Sai",
+                ].entries())
+                  await room
+                    .locator(".truth-row")
+                    .nth(k)
+                    .getByRole("button", { name, exact: true })
+                    .click();
+              if (j === 3)
+                for (const k of [2, 0])
+                  await room.getByRole("checkbox").nth(k).check();
+              await room
+                .getByRole("button", { name: "Kiểm tra", exact: true })
+                .click();
+              await expect(
+                room.getByRole("heading", {
+                  name: j ? "Chính xác!" : "Chưa chính xác",
+                }),
+              ).toBeVisible();
+              await expect(room.locator(".response")).not.toContainText(
+                "Đáp án:",
+              );
+              if (j < 3)
+                await room
+                  .getByRole("button", { name: "Câu tiếp theo" })
+                  .click();
+            }
+            expect((await post(url)).checked).toHaveLength(0);
+          } finally {
+            resume();
+          }
+          await room.getByRole("button", { name: "Hoàn thành" }).click();
+          await room.waitForURL("**/result/*");
+          expect((await post(url + "/result")).correctCount).toBe(3);
+          await room.close();
           const f = await post(url + "/practice", {
             index: 0,
             action: "check",
@@ -401,6 +486,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           expect(f.key).toEqual([]);
           expect(f.explanation).toBe("");
         } else {
+          expect(view.questions[0].check).toBeUndefined();
           expect(view.practice).toBe(false);
           expect(view.combo).toBeUndefined();
         }

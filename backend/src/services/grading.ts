@@ -21,6 +21,24 @@ function fraction(s: string): [bigint, bigint] | undefined {
   if (!a || (parts.length === 2 && (!b || b[0] === 0n))) return;
   return b ? [a[0] * b[1], a[1] * b[0]] : [a[0], a[1]];
 }
+// Stable representation for local practice checks, including 1/2 = 0,5.
+export function practiceInput(runId: string, index: number, answer: Answer) {
+  let value: number[] | string;
+  if (Array.isArray(answer)) {
+    value = [...answer].sort((a, b) => a - b);
+  } else {
+    const pair = fraction(answer);
+    if (!pair) value = answer.normalize("NFC").trim().replace(/\s+/g, " ");
+    else {
+      const [n, d] = pair;
+      let x = n, y = d;
+      while (y !== 0n) [x, y] = [y, x % y];
+      const divisor = (x < 0n) === (d < 0n) ? x : -x;
+      value = String(n / divisor) + "/" + String(d / divisor);
+    }
+  }
+  return JSON.stringify([runId, index, value]);
+}
 function equivalent(a: string, b: string) {
   const x = fraction(a),
     y = fraction(b);

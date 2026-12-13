@@ -753,7 +753,7 @@ function Form({ exam: e }: { exam?: Exam }) {
             </label>
             <p>
               {mode === "practice"
-                ? "Điểm tính theo lần trả lời đầu tiên. Bật “Hiển thị đáp án đúng” để học sinh nhận phản hồi ngay trên thiết bị. Khi tắt, máy chủ sẽ kiểm tra từng câu."
+                ? "Học sinh nhận phản hồi đúng/sai ngay trên thiết bị. Điểm tính theo lần trả lời đầu tiên. Bạn có thể chọn hiển thị đáp án và lời giải bên dưới."
                 : "Học sinh nộp toàn bộ bài trước khi xem kết quả."}
             </p>
             {hasEssays && mode === "test" && (

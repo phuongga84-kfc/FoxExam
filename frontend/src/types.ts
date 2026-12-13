@@ -122,7 +122,11 @@ export type Run = SectionView & {
   feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceSync?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
   answers: Answer[];
   flags: number[];
-  questions: (Pick<Question, "text" | "options" | "type" | "points"> & {instructions?:string;allowImage?:boolean;limit?:number;grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">})[];
+  questions: (Pick<Question, "text" | "options" | "type" | "points"> & {
+    instructions?:string;allowImage?:boolean;limit?:number;
+    grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">;
+    check?:{hashes:string[];explanation:string};
+  })[];
 };
 export type Result = Row & {practice?:boolean;student?:boolean;total?:number;best?:number;code?:string} &
   SectionView & {

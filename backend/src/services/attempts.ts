@@ -1,5 +1,5 @@
 import { validateImages } from "./images.js";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { Attempt, Classroom, Exam } from "../models/index.js";
@@ -9,7 +9,7 @@ import { accessibleExam, examState,examScope } from "./catalog.js";
 import { arrangeSections } from "./section-order.js";
 import { fullName, answerInput } from "../validators/domain.js";
 import { z } from "zod";
-import { grade, validAnswer, practiceFeedback as feedback } from "./grading.js";
+import { grade, validAnswer, practiceFeedback as feedback, practiceInput } from "./grading.js";
 import {studentGoal,recordPractice,combo} from "./smart.js";
 type Run = InstanceType<typeof Attempt>;
 function shuffle<T>(values: T[], enabled: boolean) {
@@ -246,8 +246,20 @@ function permitted(r:Run,index:number,a:Parameters<typeof grade>[1]){
  const f=feedback(r.questions[index],a)
  return {...f,key:r.settings.showCorrect?f.key:[],explanation:r.settings.showExplanation?f.explanation:""}
 }
-function localCheck(r: Run) {
-  return r.settings.mode === "practice" && r.settings.showCorrect;
+function localCheck(r: Run, index: number) {
+  if (r.settings.mode !== "practice" || (r.status !== "active" && !r.settings.retryWrong)) return {};
+  const q = r.questions[index];
+  const explanation = r.settings.showExplanation ? q.explanation : "";
+  if (r.settings.showCorrect) {
+    return { grading: { correct: q.correct, accepted: q.accepted, scale: q.scale, explanation } };
+  }
+  // This hides the literal key, but any offline verifier allows testing guesses.
+  const answers = q.type === "short" ? q.accepted ?? [] :
+    q.type === "boolean" ? [q.options.map((_, i) => 2 * i + Number(q.correct.includes(i)))] :
+    [q.correct];
+  const hashes = answers.map(a => createHash("sha256")
+    .update(practiceInput(r._id, index, a)).digest("hex"));
+  return { check: { hashes, explanation } };
 }
 export function view(r: Run) {
   if (
@@ -283,7 +295,7 @@ export function view(r: Run) {
           ),
         }
       : {}),
-    ...(r.settings.mode === "practice" ? { practiceSync: localCheck(r), student:!!r.userId,canSave:!!r.userId&&r.settings.allowReview,...combo(r) } : {}),
+    ...(r.settings.mode === "practice" ? { practiceSync: true, student:!!r.userId,canSave:!!r.userId&&r.settings.allowReview,...combo(r) } : {}),
     reviewIndex: r.reviewIndex ?? 0,
     feedback:
       r.settings.mode === "practice" &&
@@ -298,7 +310,7 @@ export function view(r: Run) {
     answers: r.answers,
     flags: r.flags,
     revision: r.revision,
-    questions: r.questions.map((q) => ({
+    questions: r.questions.map((q, index) => ({
       text: q.text,
       options: q.options,
       type: q.type,
@@ -306,17 +318,7 @@ export function view(r: Run) {
       instructions: q.essay?.instructions,
       limit: q.essay?.limit,
       allowImage: !!r.userId && q.essay?.allowImage,
-      ...(r.settings.mode === "practice" &&
-      localCheck(r) && (r.status === "active" || r.settings.retryWrong)
-        ? {
-            grading: {
-              correct: q.correct,
-              accepted: q.accepted,
-              scale: q.scale,
-              explanation: r.settings.showExplanation?q.explanation:"",
-            },
-          }
-        : {}),
+      ...localCheck(r, index),
     })),
   };
 }

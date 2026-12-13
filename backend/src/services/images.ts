@@ -123,7 +123,7 @@ export const download = action(async (req, res) => {
                   run.settings.allowReview &&
                   run.settings.showExplanation) ||
                 (run.settings.mode === "practice" && run.settings.showExplanation &&
-                  ((run.status === "active" && run.settings.showCorrect) ||
+                  (run.status === "active" ||
                     run.checked.includes(index) ||
                     (run.status === "submitted" && run.settings.retryWrong)))
                   ? [q.explanation]

@@ -10,7 +10,12 @@ import {
 import { Bookmark, LogOut } from "lucide-react";
 import { RichText } from "../components/RichText";
 import { useEffect, useRef, useState } from "react";
-import { practiceFeedback } from "../../../backend/src/services/grading";
+import {
+  practiceFeedback,
+  practiceInput,
+} from "../../../backend/src/services/grading";
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex } from "@noble/hashes/utils";
 import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
 import { api, cache, message, useData } from "../services/api";
@@ -33,6 +38,18 @@ type Progress = {
   finishing: boolean;
   pending: Operation[];
 };
+
+function checkAnswer(run: Run, index: number, answer: Answer) {
+  const q = run.questions[index];
+  if (q?.grading) return practiceFeedback({ ...q, ...q.grading }, answer);
+  if (!q?.check) return null;
+  const digest = bytesToHex(sha256(practiceInput(run._id, index, answer)));
+  return {
+    correct: q.check.hashes.includes(digest),
+    key: [],
+    explanation: q.check.explanation,
+  };
+}
 
 function restore(key: string, run: Run, review: boolean): Progress {
   try {
@@ -86,11 +103,9 @@ export function PracticeRoom({ run }: { run: Run }) {
   const [busy, wait] = useState(initial.finishing),
     [error, report] = useState("");
   const [feedback, show] = useState<NonNullable<Run["feedback"]> | null>(() =>
-    initial.first !== undefined && q?.grading
-      ? practiceFeedback({ ...q, ...q.grading }, initial.first)
-      : !review && !run.practiceSync
-        ? (run.feedback ?? null)
-        : null,
+    initial.first !== undefined
+      ? (checkAnswer(run, index, initial.first) ?? run.feedback ?? null)
+      : null,
   );
   const profile = useData<Level>("/smart/level", !!run.student);
   const [reward, give] = useState<
@@ -222,38 +237,21 @@ export function PracticeRoom({ run }: { run: Run }) {
       window.removeEventListener("offline", retry);
     };
   }, [key]);
-  const lock = useRef(false),
-    drawer = useRef<HTMLDialogElement>(null);
-  function react(
-    ok: boolean,
-    first: boolean,
-    data?: { combo: number; best: number; reward?: typeof reward },
-  ) {
+  const drawer = useRef<HTMLDialogElement>(null);
+  function react(ok: boolean, first: boolean) {
     const state = progress.current;
-    const n = first ? (data?.combo ?? (ok ? score.combo + 1 : 0)) : score.combo;
+    const n = first && ok ? score.combo + 1 : 0;
     if (first) {
       state.combo = n;
-      state.best = data?.best ?? Math.max(score.best, n);
+      state.best = Math.max(score.best, n);
       setScore({ combo: n, best: state.best });
-      give(data?.reward);
-      if (data?.reward) cache.setQueryData(["/smart/level"], data.reward);
+      give(undefined);
     }
-    play(
-      data?.reward?.up
-        ? "up"
-        : data?.reward?.goal
-          ? "goal"
-          : !ok
-            ? "no"
-            : first && milestones[n]
-              ? String(n)
-              : "yes",
-    );
+    play(!ok ? "no" : milestones[n] ? String(n) : "yes");
   }
-  async function act(action: Operation["action"]) {
+  function act(action: Operation["action"]) {
     if (
       busy ||
-      lock.current ||
       progress.current.finishing ||
       cursor !== progress.current.cursor ||
       (!review && Date.now() >= Date.parse(run.deadline))
@@ -268,54 +266,38 @@ export function PracticeRoom({ run }: { run: Run }) {
       }
       if (cursor + 1 === indices.length) play("finish");
     }
-    if (action !== "check" || (run.practiceSync && q.grading)) {
-      if (action === "check") {
-        const f = practiceFeedback({ ...q, ...q.grading! }, answer);
-        react(f.correct, !review && state.first === undefined);
-        show(f);
-        if (review || state.first !== undefined) return;
-        state.first = answer;
-      } else if (cursor + 1 === indices.length) {
-        state.finishing = true;
-        wait(true);
-      } else {
-        state.cursor = cursor + 1;
-        state.first = undefined;
-        setCursor(state.cursor);
-        setAnswer(
-          run.questions[indices[state.cursor]].type === "short" ? "" : [],
-        );
-        show(null);
+    if (action === "check") {
+      const f = checkAnswer(run, index, answer);
+      if (!f) {
+        report("Hãy tải lại trang để cập nhật dữ liệu luyện tập.");
+        return;
       }
-      state.pending.push({
-        id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join(""),
-        index,
-        action,
-        ...(action === "check" ? { answer } : {}),
-      });
-      save();
-      void drain();
-      return;
+      react(f.correct, !review && state.first === undefined);
+      show(f);
+      if (review || state.first !== undefined) return;
+      state.first = answer;
+    } else if (cursor + 1 === indices.length) {
+      state.finishing = true;
+      wait(true);
+    } else {
+      state.cursor = cursor + 1;
+      state.first = undefined;
+      setCursor(state.cursor);
+      setAnswer(
+        run.questions[indices[state.cursor]].type === "short" ? "" : [],
+      );
+      show(null);
     }
-    lock.current = true;
-    wait(true);
-    report("");
-    try {
-      // Hidden keys require a server check, but navigation still runs in the background.
-      if (state.pending.length) await drain();
-      if (!mounted.current || state.pending.length) return;
-      const { data } = await api.post(path + "/practice", { index, action, answer });
-      state.revision = data.revision;
-      react(data.correct, !!data.first, data);
-      show(data);
-    } catch (e) {
-      report(message(e));
-    } finally {
-      lock.current = false;
-      wait(false);
-    }
+    state.pending.push({
+      id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join(""),
+      index,
+      action,
+      ...(action === "check" ? { answer } : {}),
+    });
+    save();
+    void drain();
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -479,7 +461,8 @@ export function PracticeRoom({ run }: { run: Run }) {
                   try {
                     const star = !saved.includes(index);
                     if (progress.current.pending.length) await drain();
-                    if (!mounted.current || progress.current.pending.length) return;
+                    if (!mounted.current || progress.current.pending.length)
+                      return;
                     await api.post("/smart/memory", {
                       attempt: run._id,
                       index,
