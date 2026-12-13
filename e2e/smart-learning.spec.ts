@@ -133,6 +133,15 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       });
       await p.goto("/attempt/" + run);
       await p.getByRole("radio").first().waitFor();
+      // Hold the first response until both feedback and the next question are visible.
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      if (student) {
+        await p.route("**/practice", async route => {
+          await gate;
+          await route.continue();
+        }, { times: 1 });
+      }
       const shot = async (name: string) => {
         await p.evaluate(() => {
           window.scrollTo(0, 0);
@@ -206,6 +215,10 @@ test("Smart Learning", async ({ browser, baseURL }) => {
             exact: true,
           })
           .click();
+        if (student && j === 0) {
+          await expect(p.getByText("Câu 2", { exact: true })).toBeVisible();
+          release();
+        }
       }
       await p.waitForURL("**/result/*");
       await expect(p.getByText("Hoàn thành luyện tập")).toBeVisible();

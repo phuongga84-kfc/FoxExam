@@ -246,7 +246,9 @@ function permitted(r:Run,index:number,a:Parameters<typeof grade>[1]){
  const f=feedback(r.questions[index],a)
  return {...f,key:r.settings.showCorrect?f.key:[],explanation:r.settings.showExplanation?f.explanation:""}
 }
-function localCheck(r:Run){return !r.userId && r.settings.showCorrect}
+function localCheck(r: Run) {
+  return r.settings.mode === "practice" && r.settings.showCorrect;
+}
 export function view(r: Run) {
   if (
     r.status === "submitted" &&
@@ -558,15 +560,16 @@ export async function practice(req: Request, id: string) {
       );
       if(saved.userId) {
         const reward=await recordPractice(saved)
-        if(!sync)return {...permitted(saved,index,answer!),...combo(saved),reward,first:true}
+        if (sync) return { revision: saved.revision, reward };
+        return {...permitted(saved,index,answer!),...combo(saved),revision:saved.revision,reward,first:true}
       }
-      if(!sync)return {...permitted(saved,index,answer!),...combo(saved),first:true}
+      if(!sync)return {...permitted(saved,index,answer!),...combo(saved),revision:saved.revision,first:true}
     }
     if (sync)
       return {
         revision: r.revision + Number(!review && !r.checked.includes(index)),
       };
-    return {...permitted(r,index,answer!),...combo(r)};
+    return {...permitted(r,index,answer!),...combo(r),revision:r.revision};
   }
   need(
     action === "skip" || r.checked.includes(index),

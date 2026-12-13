@@ -75,7 +75,7 @@ export function PracticeRoom({ run }: { run: Run }) {
   const key = "fox-practice-" + run._id + (review ? "-review" : "");
   const [initial] = useState(() => restore(key, run, review));
   const progress = useRef(initial),
-    syncing = useRef(false),
+    syncing = useRef<Promise<void> | null>(null),
     mounted = useRef(false);
   const [cursor, setCursor] = useState(initial.cursor),
     index = indices[cursor],
@@ -154,16 +154,22 @@ export function PracticeRoom({ run }: { run: Run }) {
       }
     }
   }
-  async function drain() {
-    if (!mounted.current || !run.practiceSync) return;
+  function drain() {
+    if (!navigator.onLine && progress.current.pending.length) {
+      report("Đang chờ kết nối để đồng bộ tiến độ.");
+      return Promise.resolve();
+    }
+    if (!syncing.current) {
+      syncing.current = flush().finally(() => {
+        syncing.current = null;
+      });
+    }
+    return syncing.current;
+  }
+  async function flush() {
+    if (!mounted.current) return;
     const state = progress.current;
     if (!state.pending.length && !state.finishing) return;
-    if (!navigator.onLine) {
-      report("Đang chờ kết nối để đồng bộ tiến độ.");
-      return;
-    }
-    if (syncing.current) return;
-    syncing.current = true;
     try {
       while (mounted.current && state.pending.length) {
         const { id, ...action } = state.pending[0];
@@ -175,6 +181,15 @@ export function PracticeRoom({ run }: { run: Run }) {
         state.revision = data.revision;
         state.pending.shift();
         save();
+        if (run.student && data.reward) {
+          cache.setQueryData(["/smart/level"], data.reward);
+          // A slow response can arrive several questions after the check.
+          if (!state.finishing && action.index === state.cursor) {
+            give(data.reward);
+            if (data.reward.up) play("up");
+            else if (data.reward.goal) play("goal");
+          }
+        }
       }
       if (!mounted.current) return;
       report("");
@@ -191,8 +206,6 @@ export function PracticeRoom({ run }: { run: Run }) {
         sessionStorage.removeItem(key);
         location.reload();
       } else report("Đang chờ đồng bộ tiến độ. " + message(e));
-    } finally {
-      syncing.current = false;
     }
   }
   useEffect(() => {
@@ -241,6 +254,7 @@ export function PracticeRoom({ run }: { run: Run }) {
     if (
       busy ||
       lock.current ||
+      progress.current.finishing ||
       cursor !== progress.current.cursor ||
       (!review && Date.now() >= Date.parse(run.deadline))
     )
@@ -254,9 +268,9 @@ export function PracticeRoom({ run }: { run: Run }) {
       }
       if (cursor + 1 === indices.length) play("finish");
     }
-    if (run.practiceSync && q.grading) {
+    if (action !== "check" || (run.practiceSync && q.grading)) {
       if (action === "check") {
-        const f = practiceFeedback({ ...q, ...q.grading }, answer);
+        const f = practiceFeedback({ ...q, ...q.grading! }, answer);
         react(f.correct, !review && state.first === undefined);
         show(f);
         if (review || state.first !== undefined) return;
@@ -289,25 +303,13 @@ export function PracticeRoom({ run }: { run: Run }) {
     wait(true);
     report("");
     try {
-      const { data } = await api.post(path + "/practice", {
-        index,
-        action,
-        ...(action === "check" ? { answer } : {}),
-      });
-      if (action === "check") {
-        react(data.correct, !!data.first, data);
-        show(data);
-      } else if (cursor + 1 === indices.length) {
-        await cache.invalidateQueries({ queryKey: [path] });
-        nav(result, { replace: true });
-      } else {
-        state.cursor = cursor + 1;
-        setCursor(cursor + 1);
-        setAnswer(
-          run.questions[indices[cursor + 1]].type === "short" ? "" : [],
-        );
-        show(null);
-      }
+      // Hidden keys require a server check, but navigation still runs in the background.
+      if (state.pending.length) await drain();
+      if (!mounted.current || state.pending.length) return;
+      const { data } = await api.post(path + "/practice", { index, action, answer });
+      state.revision = data.revision;
+      react(data.correct, !!data.first, data);
+      show(data);
     } catch (e) {
       report(message(e));
     } finally {
@@ -476,6 +478,8 @@ export function PracticeRoom({ run }: { run: Run }) {
                 onClick={async () => {
                   try {
                     const star = !saved.includes(index);
+                    if (progress.current.pending.length) await drain();
+                    if (!mounted.current || progress.current.pending.length) return;
                     await api.post("/smart/memory", {
                       attempt: run._id,
                       index,
