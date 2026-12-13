@@ -7,7 +7,7 @@ const option = /^(\*?\s*)([A-L])([.)])(?=\s|$)/u;
 const statement = /^(\*)?\s*([a-d])\)\s*(.*)$/u;
 const metadata = /^(?:Điểm|Tỷ lệ điểm|Loại|Đáp án|Lời giải)\s*:/iu;
 
-export function importWordPaper(raw: string) {
+export function importWordPaper(raw: string, unmarkedIsFalse = false) {
   const input = raw
     .split("\n")
     .map((text, i) => ({ text: text.trim(), row: i + 1 }));
@@ -175,6 +175,8 @@ export function importWordPaper(raw: string) {
           row,
           "Cách đánh dấu Đúng/Sai mâu thuẫn. Dùng cùng một kiểu cho cả bốn ý.",
         );
+      if (!explicit && !tf[1] && !unmarkedIsFalse)
+        fail(row, "Cần xác nhận ý chưa đánh dấu Đúng/Sai.");
       booleanMode = mode;
       emit(
         tf[2] + ") " + tf[3] + (explicit ? "" : tf[1] ? " [Đúng]" : " [Sai]"),

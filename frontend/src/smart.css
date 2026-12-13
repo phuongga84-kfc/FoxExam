@@ -1,0 +1,633 @@
+.foxy {
+  display: inline-block;
+  flex: none;
+  background: url("./assets/foxy.webp") no-repeat;
+  background-size: 400% 300%;
+}
+.smart,
+.smart-room,
+.sl-result {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.smart {
+  max-width: 1180px;
+  margin: auto;
+  min-width: 0;
+  color: var(--ink);
+}
+.smart h1,
+.smart h2,
+.smart h3,
+.smart-room h2,
+.sl-result h2 {
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.smart h1 {
+  font-size: clamp(24px, 4vw, 34px);
+}
+.smart h2 {
+  font-size: 1.35rem;
+}
+.smart h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.07rem;
+}
+.smart h3 svg {
+  color: var(--accent);
+}
+.smart small,
+.smart-room small {
+  color: var(--sub);
+  font-size: 0.85rem;
+}
+.smart p,
+.sl-result p,
+.response p {
+  margin: 6px 0;
+}
+.smart hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 18px 0;
+}
+.smart nav,
+.sl-row,
+.sound,
+.sl-list,
+.sl-hero,
+.medal,
+.xp,
+.chain,
+.sl-top,
+.response {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sl-row,
+.smart nav,
+.xp,
+.chain {
+  flex-wrap: wrap;
+}
+.sl-row {
+  margin: 10px 0;
+}
+.sl-row > h1,
+.sl-row > h2,
+.sl-row > small {
+  margin-right: auto;
+}
+.sl-row > :is(input, select, textarea, label) {
+  flex: 1 1 144px;
+  min-width: 0;
+  max-width: 100%;
+}
+.smart nav {
+  padding-bottom: 18px;
+  gap: 6px;
+}
+.smart nav button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--sub);
+  transition: background 0.16s;
+}
+.smart nav button[aria-current],
+.smart button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: var(--line);
+}
+.smart nav button:hover {
+  background: var(--surface);
+}
+.smart button,
+.smart-room button,
+.smart summary {
+  min-height: 44px;
+}
+.smart summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 600;
+}
+.smart summary:after {
+  content: "＋";
+  margin-left: 8px;
+}
+.smart details[open] > summary:after {
+  content: "−";
+}
+.sl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  animation: sl-in 0.2s ease-out;
+}
+.sl-grid > section,
+.smart > .exam-question,
+.sl-result {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  padding: clamp(16px, 2.2vw, 26px);
+  min-width: 0;
+}
+.sl-grid > section > * + *,
+.sl-result > * + * {
+  margin-top: 14px;
+}
+.sl-grid .wide {
+  grid-column: span 2;
+}
+.sl-grid .full {
+  grid-column: 1/-1;
+}
+.sl-grid .sl-hero {
+  background: linear-gradient(115deg, var(--surface) 30%, var(--soft));
+  justify-content: space-between;
+}
+.sl-hero > div {
+  flex: 1;
+  min-width: 0;
+}
+.sl-hero h2 {
+  margin: 12px 0;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+.sl-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: white;
+  font-weight: 700;
+  font-style: normal;
+}
+.sl-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+.sl-metrics b {
+  display: block;
+  font-size: 1.65rem;
+  color: var(--ink);
+}
+.ring,
+.ring b {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+}
+.ring b {
+  width: 74px;
+  height: 74px;
+  background: var(--surface);
+  font-size: 1.6rem;
+}
+.heat {
+  display: grid;
+  grid-template-columns: repeat(35, 1fr);
+  gap: 3px;
+}
+.heat span {
+  border-radius: 3px;
+  height: 24px;
+}
+.sl-list {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.smart .flip {
+  padding: 25px 12px;
+  min-height: 150px;
+  background: var(--soft);
+  border-radius: 16px;
+  animation: flip 0.32s ease;
+}
+.medal svg {
+  flex: none;
+}
+.medal > div {
+  flex: 1;
+}
+.medal:has(progress[value="0"]) {
+  filter: grayscale(0.8);
+}
+.smart progress,
+.smart-room progress,
+.xp progress {
+  width: 100%;
+  height: 9px;
+  display: block;
+  appearance: none;
+  border: none;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--line);
+  accent-color: #2563eb;
+}
+:is(.smart, .smart-room, .xp) progress::-webkit-progress-bar {
+  background: var(--line);
+}
+:is(.smart, .smart-room, .xp) progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: #2563eb;
+  transition: width 0.25s;
+}
+.xp {
+  justify-content: space-between;
+  gap: 6px;
+}
+.xp span,
+.earned {
+  color: #995600;
+  background: #fef3c7;
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-weight: 700;
+  display: inline-block;
+  animation: sl-in 0.35s;
+}
+.xp progress::-webkit-progress-value {
+  background: #eab308;
+}
+.smart-room .exam-toolbar-inner {
+  max-width: 1000px;
+  gap: 16px;
+}
+.smart-room .exam-toolbar-inner > strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.smart-room .exam-toolbar-inner > a:last-child {
+  padding: 9px;
+  color: var(--sub);
+}
+.sound {
+  gap: 4px;
+  position: relative;
+}
+.sound button,
+.sound summary {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 8px;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sound summary:after {
+  display: none;
+}
+.sound svg {
+  width: 20px;
+  height: 20px;
+}
+.sound section {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  padding: 18px;
+  width: 214px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  z-index: 12;
+  box-shadow: 0 8px 28px #0f172a15;
+}
+.sound input {
+  width: 100%;
+  margin: 10px 0;
+}
+.smart-room .practice-body {
+  max-width: 800px;
+  margin: 18px auto;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sl-top > div:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.sl-top b,
+.sl-top progress {
+  display: block;
+  margin-top: 6px;
+}
+.chain {
+  width: 205px;
+  justify-content: space-between;
+  gap: 4px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+}
+.chain strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #b54808;
+  animation: pop 0.3s;
+}
+.dark .chain strong {
+  color: #fdba74;
+}
+.chain span,
+.chain small {
+  font-size: 0.8rem;
+  color: var(--sub);
+}
+.chain progress::-webkit-progress-value {
+  background: #f97316;
+}
+.smart-room .exam-question {
+  animation: sl-in 0.2s ease-out;
+  border-radius: 21px;
+  box-shadow: none;
+}
+.smart-room .exam-question h2 {
+  font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+  line-height: 1.55;
+  margin: 14px 0;
+}
+.smart-room .exam-option {
+  min-height: 56px;
+  border-radius: 14px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.smart-room .exam-option:has(:checked) {
+  border-color: #2563eb;
+  background: var(--soft);
+}
+.smart-room .practice-body > .actions {
+  background: var(--surface);
+  position: sticky;
+  bottom: 0;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  justify-content: space-between;
+  z-index: 4;
+}
+.smart-room .actions button {
+  min-height: 48px;
+}
+.smart-room .actions .primary {
+  min-width: 45%;
+  margin-left: auto;
+  background: #2563eb;
+}
+.response {
+  position: relative;
+  border: 1px solid #16a34a;
+  background: color-mix(in srgb, #16a34a 8%, var(--surface));
+  border-radius: 18px;
+  padding: 16px;
+  animation: sl-in 0.21s;
+}
+.response.wrong {
+  border-color: #ef4444;
+  background: color-mix(in srgb, #ef4444 6%, var(--surface));
+}
+.response > div {
+  min-width: 0;
+}
+.response h2 {
+  font-size: 1.14rem;
+}
+.party {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.party i {
+  position: absolute;
+  height: 9px;
+  width: 5px;
+  top: -12px;
+  animation: rain 0.65s ease-out forwards;
+}
+.sl-loading {
+  padding: 28px;
+  background: var(--soft);
+  animation: pop 0.7s;
+}
+@keyframes sl-in {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px);
+  }
+}
+@keyframes pop {
+  50% {
+    transform: scale(1.08);
+  }
+}
+@keyframes flip {
+  from {
+    transform: perspective(600px) rotateY(80deg);
+  }
+}
+@keyframes rain {
+  to {
+    transform: translateY(140px) rotate(330deg);
+    opacity: 0;
+  }
+}
+@media (max-width: 1100px) {
+  .sl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .sl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sl-grid .wide {
+    grid-column: auto;
+  }
+  .sl-hero .foxy {
+    width: 86px !important;
+    height: 86px !important;
+    align-self: flex-start;
+  }
+  .sl-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .smart nav {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .smart nav button {
+    flex: none;
+  }
+  .smart-room .exam-toolbar-inner {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+  .smart-room .exam-toolbar-inner .brand {
+    display: none;
+  }
+  .smart-room .exam-clock {
+    font-size: 0.88rem;
+  }
+  .smart-room .practice-body {
+    margin: 12px auto;
+    gap: 12px;
+    width: calc(100% - 24px);
+  }
+  .sl-top {
+    gap: 8px;
+  }
+  .sl-top .foxy {
+    width: 58px !important;
+    height: 58px !important;
+  }
+  .sl-top b,
+  .sl-top small {
+    font-size: 0.76rem;
+  }
+  .chain {
+    width: 141px;
+    gap: 3px;
+    padding: 8px;
+  }
+  .chain span,
+  .chain small {
+    font-size: 0.72rem;
+  }
+  .chain strong {
+    font-size: 0.88rem;
+  }
+  .smart-room .actions {
+    flex-wrap: wrap;
+  }
+  .response {
+    padding: 12px;
+  }
+  .response .foxy {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .sl-top {
+    flex-wrap: wrap;
+  }
+  .sl-top .chain {
+    width: 100%;
+  }
+  .sl-grid .sl-hero {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .smart-room .exam-toolbar-inner > strong {
+    font-size: 0.85rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.smart, .smart-room, .sl-result) * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .party {
+    display: none;
+  }
+}
+
+.sl-unlock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--soft);
+  padding: 10px;
+  border-radius: 14px;
+  font-weight: 600;
+  animation: sl-in 0.55s;
+}
+.smart-room .response {
+  scroll-margin-bottom: 90px;
+}
+.smart-room .exam-option:has(input:disabled) {
+  cursor: default;
+}
+.smart nav button:focus-visible,
+.smart-room button:focus-visible,
+.sound summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.smart-room .sl-index {
+  font-size: 0.83rem;
+  color: var(--sub);
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 26px;
+  text-align: left;
+}
+.sl-dialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  width: min(400px, 95vw);
+  margin: auto;
+  padding: 22px;
+}
+.sl-dialog ol {
+  list-style: none;
+  padding: 0;
+  max-height: 50dvh;
+  overflow: auto;
+}
+.sl-dialog li {
+  padding: 10px;
+}
+.sl-dialog li[aria-current] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.sl-dialog::backdrop {
+  background: #0f172a55;
+}
+.smart-room [data-correct="true"] .exam-option:has(:checked) {
+  border-color: #16a34a;
+  animation: sl-in 0.19s;
+}
+.smart-room [data-correct="false"] .exam-option:has(:checked) {
+  border-color: #ef4444;
+}
+@media (max-width: 460px) {
+  .smart-room .sl-index {
+    font-size: 0.75rem;
+  }
+}

@@ -25,6 +25,7 @@ const links = [
   ["/app/exams", "Đề thi", Files],
   ["/app/results", "Kết quả thi", ClipboardCheck],
   ["/app/statistics", "Thống kê", ChartColumn],
+  ["/app/smart","Smart Learning",BookOpen],
   ["/app/history", "Lịch sử học tập", BookOpen],
   ["/app/analytics", "Phân tích học tập", ChartColumn],
   ["/app/account", "Tài khoản", Settings],
@@ -120,7 +121,7 @@ export function Shell() {
     return <Navigate to={signedOut.current ? "/" : "/login"} replace />;
   const items = links.filter((l) =>
     user.role === "teacher"
-      ? !["/app/history", "/app/analytics"].includes(l[0])
+      ? !["/app/smart","/app/history", "/app/analytics"].includes(l[0])
       : !["/app/statistics", "/app/essays"].includes(l[0]),
   );
   const current = items.find(
@@ -300,7 +301,7 @@ export function Shell() {
                   );
                 }}
               >
-                {user.fullName.split(" ").at(-1)?.charAt(0)}
+                <span aria-hidden className="account-initial" data-letter={user.fullName.split(" ").at(-1)?.charAt(0)}/>
               </button>
               {accountMenu && (
                 <div

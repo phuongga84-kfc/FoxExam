@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Số chẵn nhỏ nhất?",
+    "type": "single",
+    "answer": "0",
+    "part": 0
+  },
+  {
+    "text": "Xét nhận định",
+    "type": "boolean",
+    "answer": "1010",
+    "part": 0
+  }
+]

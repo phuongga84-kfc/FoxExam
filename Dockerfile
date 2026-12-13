@@ -7,6 +7,8 @@ ENV MONGOMS_DISABLE_POSTINSTALL=1
 RUN npm ci
 COPY backend backend
 COPY frontend frontend
+ARG VITE_API_URL=/api
+ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build
 
 FROM node:24-alpine AS api

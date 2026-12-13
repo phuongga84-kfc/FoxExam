@@ -9,6 +9,7 @@ import {
   paging,
 } from "../validators/domain.js";
 import * as catalog from "../services/catalog.js";
+import { studentExamFilter } from "../services/exam-filters.js";
 export const classes = action(async (req) => {
   const a = actor(req),
     p = paging.parse(req.query),
@@ -113,10 +114,11 @@ export const exams = action(async (req) => {
     await catalog.classDetail(id.parse(req.query.classId), a);
   const filter = {
     ...scope,
+    ...(a.role === "student" ? studentExamFilter(req.query) : {}),
     ...(req.query.classId ? { classIds: id.parse(req.query.classId) } : {}),
   };
   const rows = await Exam.find(filter)
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .skip((p.page - 1) * p.limit)
     .limit(p.limit);
   return {

@@ -18,7 +18,8 @@ import { Plus, Users, GraduationCap, LayoutGrid, List } from "lucide-react";
 import { ExamLibrary } from "../components/ExamLibrary";
 import { ExamReports } from "../components/ExamReports";
 import { useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
+import "./student-exams.css";
 import {
   Head,
   State,
@@ -522,19 +523,174 @@ export function Exams() {
   const teacher = session((s) => s.user?.role === "teacher");
   return teacher ? <ExamLibrary /> : <StudentExams />;
 }
+const examDates = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+const subjectOptions = {
+  math: "Toán",
+  literature: "Ngữ văn",
+  english: "Tiếng Anh",
+  history: "Lịch sử",
+  geography: "Địa lý",
+  physics: "Vật lý",
+  chemistry: "Hóa học",
+  biology: "Sinh học",
+  computing: "Tin học",
+  civics: "GDCD / Kinh tế và pháp luật",
+  technology: "Công nghệ",
+  science: "Khoa học tự nhiên",
+  other: "Khác / chưa ghi môn",
+};
 function StudentExams() {
-  const [page, setPage] = useState(1),
-    q = useData<Page<Exam>>("/exams?page=" + page + "&limit=20");
+  const [params, setParams] = useSearchParams();
+  const value = (name: string) => params.get(name) ?? "";
+  const page = Number(value("page")) || 1;
+  const search = useDelayed(value("search").trim());
+  const invalid =
+    !!value("from") && !!value("to") && value("from") > value("to");
+  const filters = [
+    "grade",
+    "subject",
+    "from",
+    "to",
+    "dateBy",
+    "mode",
+    "state",
+    "access",
+  ];
+  const query = new URLSearchParams({ page: String(page), limit: "20" });
+  for (const name of filters) if (value(name)) query.set(name, value(name));
+  if (search) query.set("search", search);
+  const pending = search !== value("search").trim();
+  const q = useData<Page<Exam>>("/exams?" + query, !invalid && !pending);
+  function change(name: string, next: string) {
+    const copy = new URLSearchParams(params);
+    copy.delete("page");
+    if (next) copy.set(name, next);
+    else copy.delete(name);
+    setParams(copy, { replace: true });
+  }
+  function select(
+    name: string,
+    label: string,
+    all: string,
+    options: Record<string, string>,
+  ) {
+    return (
+      <label>
+        {label}
+        <select
+          value={value(name)}
+          onChange={(e) => change(name, e.target.value)}
+        >
+          <option value="">{all}</option>
+          {Object.entries(options).map(([key, title]) => (
+            <option key={key} value={key}>
+              {title}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  const filtered =
+    !!value("search") ||
+    filters.some((name) => name !== "dateBy" && value(name));
   return (
     <>
       <Head title="Danh sách bài thi" />
-      <State loading={q.isLoading} error={q.error} />
-      {q.data && (
+      <section className="panel student-filters" aria-label="Bộ lọc đề thi">
+        <div className="student-search">
+          <input
+            type="search"
+            aria-label="Tìm đề thi"
+            placeholder="Tìm tên đề, mã đề hoặc môn học"
+            maxLength={100}
+            value={value("search")}
+            onChange={(e) => change("search", e.target.value)}
+          />
+          <button
+            disabled={!filtered && !value("dateBy")}
+            onClick={() => setParams({}, { replace: true })}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+        <div className="student-fields">
+          {select("grade", "Khối lớp", "Tất cả khối", {
+            ...Object.fromEntries(
+              Array.from({ length: 12 }, (_, i) => [
+                String(i + 1),
+                "Lớp " + (i + 1),
+              ]),
+            ),
+            other: "Khác / chưa ghi khối",
+          })}
+          {select("subject", "Môn học", "Tất cả môn", subjectOptions)}
+          {select("mode", "Chế độ", "Tất cả chế độ", {
+            practice: "Luyện tập",
+            test: "Kiểm tra",
+          })}
+          {select("state", "Trạng thái", "Tất cả trạng thái", {
+            ongoing: "Đang mở",
+            upcoming: "Sắp mở",
+            ended: "Đã kết thúc",
+          })}
+          {select("access", "Phạm vi", "Tất cả đề", {
+            public: "Công khai",
+            class: "Theo lớp",
+          })}
+          {select("dateBy", "Lọc theo ngày", "Ngày tạo đề", {
+            startAt: "Ngày mở đề",
+          })}
+          <label>
+            Từ ngày
+            <input
+              type="date"
+              max={value("to") || undefined}
+              value={value("from")}
+              onChange={(e) => change("from", e.target.value)}
+            />
+          </label>
+          <label>
+            Đến ngày
+            <input
+              type="date"
+              min={value("from") || undefined}
+              value={value("to")}
+              onChange={(e) => change("to", e.target.value)}
+            />
+          </label>
+        </div>
+        {invalid && (
+          <p role="alert">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.</p>
+        )}
+      </section>
+      {!invalid && <State loading={q.isLoading || pending} error={q.error} />}
+      {!invalid && !pending && q.data && (
         <section className="panel">
+          <strong role="status">
+            {q.data.total} đề thi{filtered ? " phù hợp" : ""}
+          </strong>
           {q.data.items.map((e) => (
             <div className="line" key={e._id}>
               <div>
                 <Link to={"/app/exams/" + e._id}>{e.title}</Link>
+                <small>
+                  {[
+                    e.gradeLevel && "Khối " + e.gradeLevel,
+                    e.subject,
+                    e.settings.mode === "practice" ? "Luyện tập" : "Kiểm tra",
+                    value("dateBy") === "startAt"
+                      ? e.startAt
+                        ? "Mở " + examDates.format(new Date(e.startAt))
+                        : "Không hẹn ngày mở"
+                      : e.createdAt &&
+                        "Tạo " + examDates.format(new Date(e.createdAt)),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
                 <small>
                   {e.code} ·{" "}
                   {e.examType === "public" ? "Tự do" : e.classNames.join(", ")}{" "}
@@ -542,11 +698,27 @@ function StudentExams() {
                   lượt
                 </small>
               </div>
-              <span className="badge">{labels[e.state]}</span>
+              <span className="badge">
+                {e.state === "published"
+                  ? "Sắp mở"
+                  : e.state === "ongoing"
+                    ? "Đang mở"
+                    : labels[e.state]}
+              </span>
             </div>
           ))}
-          {!q.data.total && <Empty>Chưa có đề thi.</Empty>}
-          <Pager page={page} set={setPage} total={q.data.total} />
+          {!q.data.total && (
+            <Empty>
+              {filtered
+                ? "Không tìm thấy đề phù hợp. Hãy thử bỏ bớt điều kiện lọc."
+                : "Chưa có đề thi."}
+            </Empty>
+          )}
+          <Pager
+            page={page}
+            set={(n) => change("page", String(n))}
+            total={q.data.total}
+          />
         </section>
       )}
     </>

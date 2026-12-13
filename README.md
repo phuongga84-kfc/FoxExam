@@ -82,6 +82,10 @@ Kiểm thử tích hợp khởi động MongoDB thật, tạo tài khoản riên
 
 Dockerfile có hai target api và web. Nginx phục vụ SPA, xử lý deep link và reverse proxy /api đến Express. Compose kết nối MongoDB Atlas qua backend/.env.production và chỉ bind cổng web vào loopback 8080.
 
+Web build qua Docker mặc định gọi `/api` trên cùng origin để Nginx chuyển tiếp tới dịch vụ `api` của Compose. Nếu chủ động triển khai API ở tên miền khác, đặt `FOXEXAM_WEB_API_URL` thành URL API trước khi build web. Với frontend build ngoài Docker, dùng `VITE_API_URL`.
+
+Khi trình soạn báo máy chủ từ chối kiểu `essay` hoặc trường `essayGrading`, kiểm tra `GET /api/health` trên đúng host của request lưu đề. Backend hỗ trợ tự luận trả `capabilities.essayQuestions: true`. Triển khai lại API từ bản có schema tự luận trước khi dùng trình soạn mới.
+
 1. Chạy `npm run setup` để tạo `backend/.env.production` rồi điền cấu hình Atlas. Với cấu hình triển khai cũ, có thể trỏ `FOXEXAM_API_ENV_FILE` tới file env đang dùng cho Compose. Đặt JWT_SECRET ngẫu nhiên riêng, WEB_ORIGIN thành URL HTTPS công khai và cấu hình SMTP thật.
 2. Điền bốn biến MongoDB Atlas như phần cấu hình phát triển, sử dụng database user của môi trường triển khai và IP đi ra của máy chủ.
 3. Chạy `docker compose up -d --build`. Đặt reverse proxy HTTPS phía trước 127.0.0.1:8080. Cấu hình sao lưu trong Atlas.
@@ -116,7 +120,7 @@ Khách gửi guestName khi bắt đầu làm đề tự do. Trình duyệt ghi n
 
 ## Nhập Word và chia điểm
 
-Trong **Tạo đề thi**, chọn **Tạo đề từ Word** và mở tệp `.docx` (tối đa 10 MB). FoxExam đọc văn bản, tiêu đề phần và lời giải ngay trong trình duyệt. Hãy gõ nhãn câu và lựa chọn thành văn bản trong Word. Hình ảnh, công thức dạng đối tượng và số thứ tự danh sách tự động nằm ngoài phạm vi nhập. Giáo viên có thể sửa các dòng báo lỗi trước khi lưu bản nháp.
+Trong **Tạo đề thi**, chọn **Tạo đề từ Word** rồi kéo thả hoặc mở tài liệu (tối đa 10 MB). Máy chủ tự đọc DOCX, kể cả danh sách tự động, bảng, ảnh và một số công thức. DOC đời cũ cần bộ chuyển đổi cô lập. Xem lại các câu có cảnh báo, điền đáp án còn thiếu rồi nhập các câu đã chọn. Với dấu sao chỉ ý đúng, giáo viên vẫn cần chọn trạng thái cho từng ý chưa đánh dấu. Xem [kiến trúc](WORD_IMPORT_ARCHITECTURE.md) và [giới hạn](WORD_IMPORT_LIMITATIONS.md).
 
 ```text
 Phần I. Số học

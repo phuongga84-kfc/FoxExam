@@ -5,11 +5,12 @@ import jwt from "jsonwebtoken";
 import { Attempt, Classroom, Exam } from "../models/index.js";
 import { env } from "../config/env.js";
 import { need, HttpError } from "../utils/http.js";
-import { accessibleExam, examState } from "./catalog.js";
+import { accessibleExam, examState,examScope } from "./catalog.js";
 import { arrangeSections } from "./section-order.js";
 import { fullName, answerInput } from "../validators/domain.js";
 import { z } from "zod";
 import { grade, validAnswer, practiceFeedback as feedback } from "./grading.js";
+import {studentGoal,recordPractice,combo} from "./smart.js";
 type Run = InstanceType<typeof Attempt>;
 function shuffle<T>(values: T[], enabled: boolean) {
   const arr = [...values];
@@ -171,6 +172,7 @@ export async function finish(run: Run): Promise<Run> {
       {
         $set: {
           status: "submitted",
+          ...(run.userId&&run.settings.mode==="practice"&&run.learning?.length===run.questions.length?{pendingFinish:true}:{}),
           submittedAt: new Date(Math.min(Date.now(), +run.deadline)),
           ...(essays.length
             ? { essays, objectivePoints: earned }
@@ -190,7 +192,10 @@ export async function finish(run: Run): Promise<Run> {
       },
       { new: true },
     );
-    if (updated) return updated;
+    if (updated) {
+      if(updated.userId && updated.settings.mode==="practice")await recordPractice(updated)
+      return updated;
+    }
     run = need(await Attempt.findById(run._id));
   }
   return run;
@@ -217,6 +222,14 @@ export async function owned(req: Request, id: string, teacher = false) {
       (r.settings.mode === "practice" && r.practiceIndex >= r.questions.length))
   )
     r = await finish(r);
+  if(r.userId&&req.actor?.role==="student"&&r.status==="submitted"&&r.settings.mode==="practice"){
+    const current=await Exam.findOne({...await examScope(req.actor),_id:r.examId,"settings.mode":"practice"})
+    const allowed=current&&examState(current)==="ongoing"?current.settings:null
+    r.settings.allowReview&&=!!allowed?.allowReview
+    r.settings.retryWrong&&=!!allowed?.retryWrong
+    r.settings.showCorrect&&=!!allowed?.showCorrect
+    r.settings.showExplanation&&=!!allowed?.showExplanation
+  }
   return r;
 }
 function sectionView(r: Run) {
@@ -229,6 +242,11 @@ function sectionView(r: Run) {
     restartNumbers: !!r.settings.restartNumbers,
   };
 }
+function permitted(r:Run,index:number,a:Parameters<typeof grade>[1]){
+ const f=feedback(r.questions[index],a)
+ return {...f,key:r.settings.showCorrect?f.key:[],explanation:r.settings.showExplanation?f.explanation:""}
+}
+function localCheck(r:Run){return !r.userId && r.settings.showCorrect}
 export function view(r: Run) {
   if (
     r.status === "submitted" &&
@@ -263,13 +281,13 @@ export function view(r: Run) {
           ),
         }
       : {}),
-    ...(r.settings.mode === "practice" ? { practiceSync: true } : {}),
+    ...(r.settings.mode === "practice" ? { practiceSync: localCheck(r), student:!!r.userId,canSave:!!r.userId&&r.settings.allowReview,...combo(r) } : {}),
     reviewIndex: r.reviewIndex ?? 0,
     feedback:
       r.settings.mode === "practice" &&
       r.status === "active" &&
       r.checked.includes(r.practiceIndex)
-        ? feedback(r.questions[r.practiceIndex], r.answers[r.practiceIndex])
+        ? permitted(r,r.practiceIndex,r.answers[r.practiceIndex])
         : undefined,
     practice: r.settings.mode === "practice",
     practiceIndex: r.practiceIndex,
@@ -287,13 +305,13 @@ export function view(r: Run) {
       limit: q.essay?.limit,
       allowImage: !!r.userId && q.essay?.allowImage,
       ...(r.settings.mode === "practice" &&
-      (r.status === "active" || r.settings.retryWrong)
+      localCheck(r) && (r.status === "active" || r.settings.retryWrong)
         ? {
             grading: {
               correct: q.correct,
               accepted: q.accepted,
               scale: q.scale,
-              explanation: q.explanation,
+              explanation: r.settings.showExplanation?q.explanation:"",
             },
           }
         : {}),
@@ -357,6 +375,7 @@ export async function result(r: Run, teacher: boolean) {
     _id: r._id,
     title: r.title,
     examId: r.examId,
+    ...(!teacher&&r.settings.mode==="practice"?{practice:true,student:!!r.userId,total:r.questions.length,code:r.examCode,...combo(r)}:{}),
     essays: r.essays?.map((e) => ({
       index: e.index,
       status: e.status === "finalized" ? "finalized" : "pending",
@@ -526,21 +545,28 @@ export async function practice(req: Request, id: string) {
     const g = grade(q, answer!);
     need(g.complete, 400, "Hãy trả lời đầy đủ trước khi kiểm tra");
     if (!review && !r.checked.includes(index)) {
-      need(
+      const goal=r.userId?await studentGoal(r.userId):0
+      const saved=need(
         await Attempt.findOneAndUpdate(filter, {
+          ...(r.userId?{$push:{learning:{at:new Date(),index,goal,pending:true}}}:{}),
           $set: { ...marker, ["answers." + index]: answer },
           $addToSet: { checked: index },
           $inc: { revision: 1 },
-        }),
+        },{new:true}),
         409,
         "Tiến độ đã thay đổi",
       );
+      if(saved.userId) {
+        const reward=await recordPractice(saved)
+        if(!sync)return {...permitted(saved,index,answer!),...combo(saved),reward,first:true}
+      }
+      if(!sync)return {...permitted(saved,index,answer!),...combo(saved),first:true}
     }
     if (sync)
       return {
         revision: r.revision + Number(!review && !r.checked.includes(index)),
       };
-    return feedback(q, answer!);
+    return {...permitted(r,index,answer!),...combo(r)};
   }
   need(
     action === "skip" || r.checked.includes(index),

@@ -44,6 +44,7 @@ export type SectionView = {
   restartNumbers?: boolean;
 };
 export type Exam = {
+  createdAt?: string;
   hasEssay?:boolean; pending?:number;
   _id: string;
   sections?: Section[];
@@ -117,12 +118,13 @@ export type Run = SectionView & {
   status: string;
   deadline: string;
   revision: number;
+  student?:boolean;combo?:number;best?:number;canSave?:boolean;
   feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceSync?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
   answers: Answer[];
   flags: number[];
   questions: (Pick<Question, "text" | "options" | "type" | "points"> & {instructions?:string;allowImage?:boolean;limit?:number;grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">})[];
 };
-export type Result = Row &
+export type Result = Row & {practice?:boolean;student?:boolean;total?:number;best?:number;code?:string} &
   SectionView & {
     examId: string;
     retryWrong?:boolean;

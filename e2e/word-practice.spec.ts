@@ -11,13 +11,14 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByRole("button",{name:"Đăng ký",exact:true}).click();
  await expect(page).toHaveURL(/\/app$/);
  await page.goto("/app/exams/new");
- const file=page.locator('input[accept=".docx"]');
+ const file=page.locator('input[accept*=".docx"]');
  await file.setInputFiles({name:"hỏng.docx",mimeType:"application/octet-stream",buffer:Buffer.from("lỗi")});
  await expect(page.getByRole("alert")).toContainText("Không đọc được");
  const zip=new JSZip();const lines=["Phần I. Số học","Câu 1. Số chẵn","*A. Hai","B. Ba","Câu 2. Đúng hay sai?","a) Một [Đúng]","b) Hai [Sai]","c) Ba [Đúng]","d) Bốn [Sai]","Câu 3. Một nửa","Đáp án: 1/2","Lời giải: Chia một cho hai."];
  zip.file("word/document.xml",'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+lines.map(s=>"<w:p><w:r><w:t>"+s+"</w:t></w:r></w:p>").join("")+"</w:body></w:document>");
  await file.setInputFiles({name:"Số học.docx",mimeType:"application/octet-stream",buffer:await zip.generateAsync({type:"nodebuffer"})});
- await expect(page.getByLabel("Văn bản đề thi")).toHaveValue(lines.join("\n"));
+ await page.getByRole("button",{name:"Nhập 3 câu"}).click()
+ await expect(page.getByLabel("Văn bản đề thi")).toHaveValue(lines.join("\n").replace(/\nCâu ([23])\./g,"\n\nCâu $1."));
  await page.getByRole("button",{name:"Tiếp tục"}).click();
  await expect(page.getByLabel("Tên đề thi")).toHaveValue("Số học");
  await page.getByRole("button",{name:"Tiếp tục"}).click();
@@ -25,6 +26,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  page.once("dialog",d=>d.accept()); await page.getByRole("button",{name:"Áp dụng preset THPT"}).click();
  await page.getByLabel("Điểm đạt").fill("0");
  await page.getByRole("combobox",{name:"Chế độ",exact:true}).selectOption("practice");
+ await page.getByLabel("Hiển thị đáp án đúng").check();
  await page.getByLabel("Luyện lại câu sai hoặc bỏ qua").check();
  await page.getByRole("button",{name:"Lưu bản nháp"}).click();
  await page.getByRole("button",{name:"Xuất bản"}).click();

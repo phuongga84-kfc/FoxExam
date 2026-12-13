@@ -11,6 +11,7 @@ const assetSchema = new Schema(
   {
     _id: { type: String, default: randomUUID },
     owner: { type: String, required: true, index: true },
+    personalCard: Boolean,
     attemptId: String,
     index: Number,
     data: { type: Buffer, required: true, select: false },
@@ -35,7 +36,8 @@ export const readImageBody = express.raw({
 export const upload = action(async (req) => {
   const user = actor(req);
   let attemptId: string | undefined, index: number | undefined;
-  if (user.role === "student") {
+  const personalCard=user.role==="student"&&req.query.personalCard==="1"
+  if (user.role === "student"&&!personalCard) {
     attemptId = id.parse(req.query.attemptId);
     index = z.coerce.number().int().nonnegative().parse(req.query.index);
     const run = await owned(req, attemptId);
@@ -83,6 +85,7 @@ export const upload = action(async (req) => {
   const file = await ImageFile.create({
     data,
     owner: user.id,
+    personalCard,
     attemptId,
     index,
   });
@@ -92,6 +95,7 @@ export const download = action(async (req, res) => {
   const key = id.parse(req.params.id),
     file = need(await ImageFile.findById(key));
   if (file.owner !== req.actor?.id) {
+    need(!file.personalCard,403);
     const run = await owned(req, id.parse(req.query.attemptId), true);
     const teacher =
       req.actor?.role === "teacher" && req.actor.id === run.teacherId;
@@ -118,7 +122,7 @@ export const download = action(async (req, res) => {
                 (run.status === "submitted" &&
                   run.settings.allowReview &&
                   run.settings.showExplanation) ||
-                (run.settings.mode === "practice" &&
+                (run.settings.mode === "practice" && run.settings.showExplanation &&
                   (run.checked.includes(index) ||
                     (run.status === "submitted" && run.settings.retryWrong)))
                   ? [q.explanation]

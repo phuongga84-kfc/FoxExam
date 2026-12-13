@@ -1,0 +1,9 @@
+[
+  {
+    "text": "Số chẵn nhỏ nhất?$\\frac{1}{2}$",
+    "type": "single",
+    "answer": "0",
+    "part": 0,
+    "formula": "text"
+  }
+]

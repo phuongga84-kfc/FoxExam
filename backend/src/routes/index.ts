@@ -1,3 +1,5 @@
+import smart from "./smart.js";
+import { word } from "../word/routes.js";
 import * as drafts from "../controllers/drafts.js";
 import * as learning from "../controllers/learning.js";
 import * as images from "../services/images.js";
@@ -31,6 +33,8 @@ api.use(identify);
 const user = authorize(),
   teacher = authorize("teacher"),
   student = authorize("student");
+api.use("/smart",student,smart);
+api.use("/word-imports",teacher,word);
 api.get("/attempts/history",student,learning.history);
 api.get("/statistics/student/topics",student,learning.insights);
 api.get("/bookmarks",student,learning.bookmarks);

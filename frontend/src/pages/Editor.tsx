@@ -1,7 +1,8 @@
 import { useAuthorDraft } from "../components/useAuthorDraft";
 import { useState, useEffect, useRef } from "react";
+import { isAxiosError } from "axios";
 import { useParams, useNavigate, useBlocker } from "react-router-dom";
-import { api, task, useData, get } from "../services/api";
+import { api, task, useData, get, message } from "../services/api";
 import { Head, State } from "../components/ui";
 import { PaperCards } from "../components/PaperCards";
 import { roman, parsePaper, formatPaper } from "../components/sections";
@@ -10,7 +11,7 @@ import type { Exam, Question, Row, Page } from "../types";
 import { useQuery } from "@tanstack/react-query";
 import { ListChecks, FileText, SlidersHorizontal } from "lucide-react";
 import "../editor.css";
-import { readWord } from "../components/readWord";
+import { WordImport } from "../components/WordImport";
 function useClassOptions() {
   return useQuery({
     queryKey: ["class-options"],
@@ -80,7 +81,8 @@ function Form({ exam: e }: { exam?: Exam }) {
     ),
     [mixQ, mixQuestions] = useState(e?.settings.shuffleQuestions ?? false),
     [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? false),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    [saveError, setSaveError] = useState("");
   const [title, setTitle] = useState(e?.title ?? ""),
     [mode, setMode] = useState(e?.settings.mode ?? "test"),
     [direct, setDirect] = useState(e?.settings.scoring === "direct");
@@ -93,8 +95,6 @@ function Form({ exam: e }: { exam?: Exam }) {
   const [weightedMax, setWeightedMax] = useState(String(e?.maxScore ?? 10));
   const [duration, setDuration] = useState(String(e?.duration ?? 45));
   const [wordWarnings, setWordWarnings] = useState<string[]>([]);
-  const [importing, setImporting] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const total = Number(
     questions.reduce((sum, q) => sum + q.points, 0).toFixed(6),
   );
@@ -281,6 +281,7 @@ function Form({ exam: e }: { exam?: Exam }) {
         }}
         onSubmit={async (ev) => {
           ev.preventDefault();
+          setSaveError("");
           if (step < 2) {
             if (step === 1) {
               const title = ev.currentTarget.elements.namedItem(
@@ -371,17 +372,36 @@ function Form({ exam: e }: { exam?: Exam }) {
                   ),
           };
           await task(async () => {
-            const r = e
-              ? await api.patch("/exams/" + e._id, body, {
-                  headers: { "X-Exam-Version": version },
-                })
-              : await api.post("/exams", body, {
-                  params: {
-                    folder:
-                      new URLSearchParams(location.search).get("folder") ||
-                      undefined,
-                  },
-                });
+            const r = await (
+              e
+                ? api.patch("/exams/" + e._id, body, {
+                    headers: { "X-Exam-Version": version },
+                  })
+                : api.post("/exams", body, {
+                    params: {
+                      folder:
+                        new URLSearchParams(location.search).get("folder") ||
+                        undefined,
+                    },
+                  })
+            ).catch((error: unknown) => {
+              const detail = message(error);
+              if (
+                hasEssays &&
+                isAxiosError(error) &&
+                error.response?.status === 400 &&
+                (detail.includes(
+                  "Unrecognized key(s) in object: 'essayGrading'",
+                ) ||
+                  /questions\.\d+\.type .*received 'essay'/.test(detail))
+              ) {
+                const explanation =
+                  "API đang kết nối chưa hỗ trợ câu tự luận. Cập nhật backend hoặc trỏ web tới API tương thích rồi lưu lại. Nội dung vẫn còn trong trình soạn.";
+                setSaveError(explanation);
+                throw new Error(explanation);
+              }
+              throw error;
+            });
             await draft
               .finish()
               .catch(() =>
@@ -395,61 +415,57 @@ function Form({ exam: e }: { exam?: Exam }) {
       >
         <div hidden={step !== 0}>
           <div className="editor-tools">
-            <button
-              type="button"
-              disabled={importing}
-              onClick={() => fileInput.current?.click()}
-            >
-              {importing ? "Đang đọc Word…" : "Tạo đề từ Word"}
-            </button>
-            <input
-              ref={fileInput}
-              hidden
-              type="file"
-              accept=".docx"
-              onChange={async (ev) => {
-                const file = ev.target.files?.[0];
-                ev.target.value = "";
-                if (!file) return;
-                setImporting(true);
-                try {
-                  const paper = await readWord(file);
-                  if (
-                    source.trim() &&
-                    !window.confirm(
-                      "Nhập " +
-                        paper.questions.length +
-                        " câu, " +
-                        paper.sections.length +
-                        " phần và " +
-                        paper.warnings.length +
-                        " cảnh báo. Thay nội dung hiện tại?",
-                    )
-                  )
-                    return;
-                  choose(null);
-                  set(paper.questions);
-                  setSections(paper.sections);
-                  write(paper.source);
-                  report("");
-                  mark(true);
-                  draft.changed();
-                  setTitle(
-                    (v) =>
-                      v ||
-                      (paper.title || file.name.replace(/\.docx$/i, "")).slice(
-                        0,
-                        200,
-                      ),
-                  );
-                  if (paper.duration) setDuration(String(paper.duration));
-                  setWordWarnings(paper.warnings);
-                  reportCard("");
-                  show("cards");
-                } catch (err) {
-                  reportCard("Không đọc được tệp. " + (err as Error).message);
-                } finally {
-                  setImporting(false);
+            <WordImport
+              existing={
+                !!e ||
+                !!source.trim() ||
+                questions.some(
+                  (q) => q.text.trim() || q.options.some((o) => o.trim()),
+                )
+              }
+              problem={problem}
+              currentCount={questions.length}
+              apply={(p, items, parts, append) => {
+                const group = (qs: Question[], ss: Section[], name: string) =>
+                  ss.length
+                    ? ss
+                    : [{ title: name, count: qs.length, group: "" }];
+                const previous = append ? questions : [];
+                const blocks =
+                  previous.length && (sections.length || parts.length)
+                    ? [
+                        ...group(previous, sections, "Nội dung hiện tại"),
+                        ...group(items, parts, "Nội dung nhập"),
+                      ]
+                    : parts;
+                changeCards([...previous, ...items], blocks);
+                choose(null);
+                setWordWarnings(p.warnings);
+                reportCard("");
+                show("cards");
+                if (!append) {
+                  setTitle((v) => v || p.title?.slice(0, 200) || "");
+                  if (p.duration) setDuration(String(p.duration));
+                  for (const key of [
+                    "subject",
+                    "gradeLevel",
+                    "instructions",
+                  ] as const) {
+                    const field = draft.form.current?.elements.namedItem(
+                      key,
+                    ) as HTMLInputElement | null;
+                    if (field && p[key] && !field.value) field.value = p[key];
+                  }
+                  const restart = draft.form.current?.elements.namedItem(
+                    "restartNumbers",
+                  ) as HTMLInputElement | null;
+                  if (restart && p.parts.length > 1)
+                    restart.checked = p.items.some(
+                      (item, i) =>
+                        i > 0 &&
+                        item.part !== p.items[i - 1].part &&
+                        item.num === 1,
+                    );
                 }
               }}
             />
@@ -1170,13 +1186,14 @@ function Form({ exam: e }: { exam?: Exam }) {
             ])}
           </section>
         </fieldset>
+        {saveError && <p role="alert">{saveError}</p>}
         <div className="actions editor-bottom">
           {step > 0 && (
             <button type="button" onClick={() => go(step - 1)}>
               Quay lại
             </button>
           )}
-          <button className="primary" disabled={busy || importing || !!problem}>
+          <button className="primary" disabled={busy || !!problem}>
             {step < 2 ? "Tiếp tục" : e ? "Lưu thay đổi" : "Lưu bản nháp"}
           </button>
         </div>

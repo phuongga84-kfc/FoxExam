@@ -57,6 +57,7 @@ function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
 }
+const Smart=lazy(()=>import("./pages/Smart"))
 function StudentGuard() {
   return session((s) => s.user?.role) === "student" ? (
     <Outlet />
@@ -83,7 +84,7 @@ const router = createBrowserRouter(
         <Route path="exams" element={<Exams />} />
         <Route path="exams/:id" element={<ExamDetail />} />
         <Route path="results" element={<Results />} />
-        <Route element={<StudentGuard />}>
+        <Route element={<StudentGuard />}><Route path="smart" element={<Smart/>}/>
           <Route path="history" element={<History />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="bookmarks" element={<Notebook />} />

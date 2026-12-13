@@ -19,3 +19,20 @@ playwright-report/
 /playwright/.cache/
 /playwright/.auth/
 reports/
+
+# Generated audit and handoff reports
+/AUDIO_ASSETS.md
+/CHANGELOG.md
+/FOXY_ASSETS.md
+/GAMIFICATION_SYSTEM.md
+/LEARNING_API.md
+/PERFORMANCE_REPORT.md
+/QA_TEST_REPORT.md
+/SMART_LEARNING_ARCHITECTURE.md
+/UI_UX_AUDIT.md
+/WORD_IMPORT_API.md
+/WORD_IMPORT_ARCHITECTURE.md
+/WORD_IMPORT_LIMITATIONS.md
+/WORD_IMPORT_TEST_REPORT.md
+/WORD_RECOGNITION_REPORT.md
+/docs/

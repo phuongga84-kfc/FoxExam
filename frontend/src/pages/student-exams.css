@@ -1,0 +1,59 @@
+.student-filters {
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+.student-search {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.student-search input {
+  min-width: 0;
+  flex: 1;
+}
+.student-fields {
+  display: grid;
+  gap: 0.85rem 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.student-fields label {
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  color: var(--sub);
+  min-width: 0;
+}
+.student-fields :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  color: var(--ink);
+}
+.student-filters [role="alert"] {
+  margin: 0;
+  color: var(--danger);
+}
+@media (max-width: 1050px) {
+  .student-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .student-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .student-fields {
+    gap: 0.75rem 0.5rem;
+  }
+  .student-fields :is(input, select) {
+    padding-inline: 0.4rem;
+  }
+}
+@media (max-width: 375px) {
+  .student-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -11,8 +11,10 @@ import {
 import { useParams } from "react-router-dom";
 import { api, task } from "../services/api";
 
+export const WordPreview = createContext("");
 export const ImageAttemptContext = createContext<string | undefined>(undefined);
 function ImagePreview({ id }: { id: string }) {
+  const preview = useContext(WordPreview);
   const { id: routeId } = useParams() as { id?: string },
     attemptId = useContext(ImageAttemptContext) ?? routeId,
     [url, set] = useState(""),
@@ -24,7 +26,10 @@ function ImagePreview({ id }: { id: string }) {
     set("");
     fail(false);
     api
-      .get("/images/" + id, { params: { attemptId }, responseType: "blob" })
+      .get(preview + "/images/" + id, {
+        params: { attemptId },
+        responseType: "blob",
+      })
       .then((r) => {
         if (active) {
           object = URL.createObjectURL(r.data);
@@ -38,7 +43,7 @@ function ImagePreview({ id }: { id: string }) {
       active = false;
       if (object) URL.revokeObjectURL(object);
     };
-  }, [id, attemptId]);
+  }, [id, attemptId, preview]);
   if (!url)
     return <small>{error ? "Không tải được ảnh" : "Đang tải ảnh…"}</small>;
   return (
@@ -81,7 +86,7 @@ function fillEditor(editor: HTMLElement, value: string) {
       token.dataset.token = text;
       if (text.startsWith("[[")) token.textContent = "▧ Hình ảnh";
       else {
-        const length = text.startsWith("$") ? 2 : 1;
+        const length = text.startsWith("$$") ? 2 : 1;
         katex.render(text.slice(length, -length), token, {
           displayMode: length === 2,
           throwOnError: false,
@@ -286,6 +291,52 @@ export function AuthorText({
   );
 }
 export function RichText({ value }: { value: string }) {
+  if (value.includes("⟪bảng⟫") && value.includes("⟪/bảng⟫")) {
+    const pieces = value.split(/(⟪bảng⟫[\s\S]*?⟪\/bảng⟫)/g);
+    if (pieces.length > 1)
+      return (
+        <>
+          {pieces.map((piece, i) => {
+            if (i % 2 === 0) return <RichText key={i} value={piece} />;
+            const rows = piece
+              .slice("⟪bảng⟫".length, -"⟪/bảng⟫".length)
+              .split("⟪h⟫")
+              .map((r) => r.split("⟪ô⟫").map((c) => c.split("⟪c⟫")));
+            return (
+              <span className="word-grid" key={i}>
+                {rows.map((r, k) => (
+                  <span key={k} style={{ display: "contents" }}>
+                    {r.map(([span, merge, text], j) => {
+                      if (merge === "continue") return null;
+                      let height = 1;
+                      if (merge === "restart")
+                        while (rows[k + height]?.[j]?.[1] === "continue")
+                          height++;
+                      const col =
+                        1 +
+                        r
+                          .slice(0, j)
+                          .reduce((s, c) => s + (Number(c[0]) || 1), 0);
+                      return (
+                        <span
+                          key={j}
+                          style={{
+                            gridColumn: col + " / span " + (Number(span) || 1),
+                            gridRow: k + 1 + " / span " + height,
+                          }}
+                        >
+                          <RichText value={text ?? ""} />
+                        </span>
+                      );
+                    })}
+                  </span>
+                ))}
+              </span>
+            );
+          })}
+        </>
+      );
+  }
   const pieces = value.split(
     /(\[\[ảnh:[a-f0-9-]{36}\]\]|\$\$[\s\S]+?\$\$|(?<!\\)\$(?!\s)[^\n$]+?(?<!\\)\$)/g,
   );
@@ -327,6 +378,7 @@ const snippets = {
   Hệ: "\\begin{cases}x+y=1\\\\x-y=0\\end{cases}",
 };
 export function ContentTools({
+  personalCard = false,
   value,
   set,
   images = true,
@@ -334,6 +386,7 @@ export function ContentTools({
 }: {
   value: string;
   set: (v: string) => void;
+  personalCard?: boolean;
   images?: boolean;
   questionIndex?: number;
 }) {
@@ -377,7 +430,7 @@ export function ContentTools({
           );
         const r = await api.post("/images", file, {
           headers: { "Content-Type": file.type },
-          params: { attemptId, index: questionIndex },
+          params: personalCard ? { personalCard: "1" } : { attemptId, index: questionIndex },
           onUploadProgress: (ev) =>
             report(Math.min(100, Math.round((100 * ev.loaded) / file.size))),
         });

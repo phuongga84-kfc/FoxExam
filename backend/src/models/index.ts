@@ -177,6 +177,8 @@ type AttemptDoc = {
   subject?:string;
   objectivePoints?:number;
   essays?:EssayReview[];
+  learning?:{at:Date;index:number;goal:number;pending?:boolean}[];
+  pendingFinish?:boolean;
   practiceOperation?:string;
   practiceIndex:number;
   reviewIndex:number;
@@ -212,6 +214,8 @@ const attemptSchema = new Schema<AttemptDoc>(
     bookmarks:{type:[Number],default:undefined},reviewed:{type:[Number],default:undefined},
     examCode:String, subject:String, objectivePoints:Number, essays:{type:[Schema.Types.Mixed],default:undefined},
     answers: [Schema.Types.Mixed],
+    pendingFinish:Boolean,
+    learning:{type:[Schema.Types.Mixed],default:undefined},
     reviewIndex:{type:Number,default:0}, practiceOperation:String, practiceIndex:{type:Number,default:0}, checked:[Number],
     flags: [Number],
     revision: { type: Number, default: 0 },
@@ -229,5 +233,7 @@ const attemptSchema = new Schema<AttemptDoc>(
 attemptSchema.index({ examId: 1, actor: 1, ordinal: 1 }, { unique: true });
 attemptSchema.index({ status: 1, deadline: 1 });
 attemptSchema.index({userId:1,startedAt:-1});
+attemptSchema.index({"learning.pending":1},{sparse:true});
+attemptSchema.index({pendingFinish:1},{sparse:true});
 attemptSchema.index({"essays.queued":1,"essays.availableAt":1});
 export const Attempt = model("ExamAttempt", attemptSchema);

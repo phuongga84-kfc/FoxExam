@@ -1,0 +1,140 @@
+.word-import {
+  color: var(--ink);
+  background: var(--surface);
+  width: min(1150px, 96vw);
+  max-height: 94dvh;
+  border: 1px solid var(--line);
+  padding: 20px;
+  border-radius: 18px;
+  margin: auto;
+  box-shadow: 0 22px 70px #0b163344;
+}
+.word-import::backdrop {
+  background: #07193088;
+}
+.word-import header,
+.word-import footer,
+.word-summary,
+.word-option,
+.word-import aside > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.word-import header strong {
+  font-size: 1.2rem;
+  margin-right: auto;
+}
+.word-import footer {
+  justify-content: flex-end;
+  padding-top: 14px;
+}
+.word-import .word-drop {
+  margin: 20px 0 0;
+  width: 100%;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 2px dashed var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.word-summary {
+  font-size: 0.86rem;
+  padding: 12px 0;
+}
+.word-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 32%) minmax(0, 1fr);
+  gap: 18px;
+  border-block: 1px solid var(--line);
+}
+.word-body > aside,
+.word-body > section {
+  overflow: auto;
+  max-height: 58dvh;
+  padding: 14px 8px;
+  display: block;
+  position: static;
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: inherit;
+}
+.word-body aside > div,
+.word-option {
+  flex-wrap: nowrap;
+  margin: 6px 0;
+}
+.word-body aside button {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+.word-body button[aria-current="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.word-source {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 23vh;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.word-body label,
+.word-body details {
+  display: block;
+  margin: 12px 0;
+}
+.word-body textarea {
+  width: 100%;
+  display: block;
+}
+.word-option select,
+.word-body select {
+  width: auto;
+  max-width: 100%;
+}
+.word-import [role="alert"],
+.word-notice {
+  padding: 10px;
+  background: #fff2cd;
+  color: #784508;
+  border-radius: 8px;
+}
+.word-grid {
+  display: grid;
+  overflow: auto;
+  margin-block: 8px;
+}
+.word-grid > span > span {
+  padding: 6px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .word-import {
+    padding: 10px;
+  }
+  .word-body {
+    display: block;
+  }
+  .word-body > aside {
+    max-height: 18vh;
+  }
+  .word-body > section {
+    max-height: 47vh;
+  }
+  .word-summary {
+    gap: 5px;
+  }
+  .word-import footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+  }
+}

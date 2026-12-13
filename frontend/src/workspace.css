@@ -1130,3 +1130,5 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+.account-initial::before { content: attr(data-letter); }

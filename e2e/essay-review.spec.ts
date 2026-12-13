@@ -59,6 +59,27 @@ test("công thức trong đề tự luận, nộp bài, duyệt và lịch sử"
     page.getByRole("radio", { name: "Giáo viên chấm" }),
   ).toBeChecked();
   await page.getByLabel("Ai được phép làm?").selectOption("public");
+  const health = await page.request.get("/api/health");
+  expect((await health.json()).capabilities.essayQuestions).toBe(true);
+  await page.route(
+    "**/api/exams",
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: {
+          message:
+            "Dữ liệu chưa hợp lệ: questions.3.type Invalid enum value. Expected 'single' | 'multiple' | 'boolean' | 'short', received 'essay'",
+        },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Lưu bản nháp" }).click();
+  await expect(
+    page
+      .getByRole("main").getByRole("alert")
+      .filter({ hasText: "API đang kết nối chưa hỗ trợ câu tự luận" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Tên đề thi")).toHaveValue("Tự luận đại số");
   await page.getByRole("button", { name: "Lưu bản nháp" }).click();
   await page.getByRole("button", { name: "Xuất bản" }).click();
   await page.getByRole("button", { name: "Xác nhận" }).click();

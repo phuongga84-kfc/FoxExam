@@ -2,6 +2,7 @@ import {processEssay} from "./services/essays.js";
 import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { app } from "./app.js";
+import { recoverPractice } from "./services/smart.js";
 import { expire } from "./services/attempts.js";
 const { MONGODB_URI, MONGODB_USERNAME, MONGODB_PASSWORD, MONGODB_DATABASE } =
   env;
@@ -31,6 +32,7 @@ const timer = setInterval(async () => {
   busy = true;
   try {
     await expire();
+    await recoverPractice();
   } catch {
     console.error("Could not finalize expired attempts");
   } finally {

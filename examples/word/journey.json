@@ -1,0 +1,23 @@
+[
+  {
+    "text": "Số chẵn nhỏ nhất?$\\frac{1}{2}$IMG",
+    "type": "single",
+    "answer": "",
+    "part": 0,
+    "image": "text",
+    "formula": "text",
+    "warning": "Thiếu đáp án"
+  },
+  {
+    "text": "Xét nhận định",
+    "type": "boolean",
+    "answer": "1010",
+    "part": 1
+  },
+  {
+    "text": "Một nửa",
+    "type": "short",
+    "answer": "1/2",
+    "part": 2
+  }
+]

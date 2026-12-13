@@ -32,6 +32,7 @@ test("Word separates packed options and preserves punctuation in prose", () => {
   ).toThrow("mâu thuẫn");
   const multiline = importWordPaper(
     "Câu 1. Thử\na) Một\nTiếp ý một.\nb) Hai\n*c) Ba\nd) Bốn",
+    true,
   );
   expect(parsePaper(formatPaper(multiline.questions, [])).questions).toEqual(
     multiline.questions,
@@ -49,11 +50,29 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await page.goto("/app/exams/new");
-  const file = page.locator('input[accept=".docx"]');
+  const file = page.locator('input[accept*=".docx"]');
   const source = page.getByRole("textbox", { name: "Văn bản đề thi" });
 
+  async function confirmImport(count: number) {
+    const dialog = page.locator(".word-import");
+    await expect(dialog.getByText(/Hoàn tất/)).toBeVisible();
+    // The fixture author marks only true statements with a star.
+    const pending = dialog.locator("aside button:has(.lucide-triangle-alert)");
+    for (let i = 0; i < count && (await pending.count()); i++) {
+      await pending.first().click();
+      const states = dialog.getByLabel(/^Ý \d/);
+      for (let j = 0; j < (await states.count()); j++)
+        if (!(await states.nth(j).inputValue()))
+          await states.nth(j).selectOption("false");
+      await dialog.getByRole("button", { name: "Xác nhận câu" }).click();
+    }
+    await dialog
+      .getByRole("button", { name: "Nhập " + count + " câu" })
+      .click();
+  }
   if (process.env.FOX_WORD_ORIGINAL) {
     await file.setInputFiles(process.env.FOX_WORD_ORIGINAL);
+    await confirmImport(37);
     await expect(page.locator(".question-edit")).toHaveCount(37);
     await expect(
       page.getByText(/Phần II có 8 câu, hướng dẫn ghi từ câu 1 đến câu 4/),
@@ -87,6 +106,10 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
       buffer: Buffer.from("lỗi"),
     });
     await expect(page.getByRole("alert")).toContainText("Không đọc được");
+    await page
+      .locator(".word-import")
+      .getByText("Hủy", { exact: true })
+      .click();
     await expect(source).toHaveValue(before);
     await page.getByRole("button", { name: "Tiếp tục" }).click();
     await expect(page.getByLabel("Tên đề thi")).toHaveValue("SỬ - FULL");
@@ -99,6 +122,7 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await file.setInputFiles("examples/FoxExam-on-tap-lich-su.docx");
+  await confirmImport(16);
   await expect(page.locator(".question-edit")).toHaveCount(16);
   await page.getByRole("button", { name: "Văn bản", exact: true }).click();
   const paper = parsePaper(await source.inputValue());

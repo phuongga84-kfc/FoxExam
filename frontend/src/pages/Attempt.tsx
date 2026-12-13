@@ -8,6 +8,7 @@ import { api, task, get, message, toast } from "../services/api";
 import { Head, Logo, State, Confirm, date } from "../components/ui";
 import { Ranking } from "../components/ExamReports";
 import { questionPosition } from "../components/sections";
+import { StudySummary } from "../components/StudySummary";
 import { PracticeRoom } from "../components/PracticeRoom";
 import type { Answer, Run, Result } from "../types";
 import { QuestionSheet } from "../components/QuestionSheet";
@@ -296,7 +297,8 @@ export function ResultPage() {
   return (
     <main className="room">
       <Logo />
-      <Head eyebrow="KẾT QUẢ BÀI THI" title={r.title!} />
+      <Head eyebrow={r.practice?"KẾT QUẢ LUYỆN TẬP":"KẾT QUẢ BÀI THI"} title={r.title!} />
+      {r.practice && <StudySummary r={r} />}
       <section className="panel result-summary">
         {r.score != null && !!r.maxScore && (
           <progress

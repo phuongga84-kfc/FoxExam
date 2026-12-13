@@ -24,7 +24,12 @@ app.use((req, _res, next) => {
     throw new HttpError(403, "Nguồn yêu cầu không hợp lệ");
   next();
 });
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.get("/api/health", (_req, res) =>
+  res.set("Cache-Control", "no-store").json({
+    ok: true,
+    capabilities: { essayQuestions: true },
+  }),
+);
 app.use("/api/attempts/:id/answers",express.json({limit:"12mb"}));
 app.use(express.json({limit:"1mb"}));
 app.use("/api", api);
