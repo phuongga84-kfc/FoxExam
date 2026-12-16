@@ -16,7 +16,6 @@ import {
   Foxy,
   LevelBar,
   play,
-  Party,
 } from "../components/SmartKit";
 import {
   type Profile,

@@ -215,6 +215,8 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .getByRole("radio")
           .nth(j === 5 ? 1 : 0)
           .check();
+        if (student && j === 0)
+          await expect.poll(() => p.evaluate(() => (window as any).tones)).toBeGreaterThan(0);
         if (student && j === 0) await p.getByLabel("Đánh dấu câu hỏi").click();
         await p.getByRole("button", { name: "Kiểm tra", exact: true }).click();
         await expect(
@@ -229,6 +231,11 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           const tones = await p.evaluate(() => (window as any).tones);
           if (student) expect(tones).toBeGreaterThan(0);
           else expect(tones).toBe(0);
+        }
+        await expect(p.locator(".response")).toContainText("Trừ 1 rồi chia hai vế cho 2.");
+        if (j === 2 || j === 4) {
+          await expect(p.locator(".response .party i")).toHaveCount(22);
+          await expect(p.locator(".chain small")).toHaveText("Kỷ lục " + (j + 1));
         }
         if (j === 2) {
           await expect
@@ -253,6 +260,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       }
       await p.waitForURL("**/result/*");
       await expect(p.getByText("Hoàn thành luyện tập")).toBeVisible();
+      await expect(p.getByRole("link", {name:"Luyện tập lại"})).toHaveAttribute("href", "/join/" + exam.code);
       if (student) {
         await expect(p.getByText(/XP trong lượt này/)).toBeVisible();
         await shot("04-summary");
@@ -314,7 +322,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .first()
           .click();
         await expect(p.getByText(/câu từ bài đã nộp/)).toBeVisible();
-        await p.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+        await p.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
         console.log(
           "axe notebook",
           await p.evaluate(async () =>

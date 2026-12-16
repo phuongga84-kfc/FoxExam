@@ -85,8 +85,13 @@ type ExamDoc = Omit<ExamInput, "startAt" | "endAt"> & {
   createdAt: Date;
   updatedAt: Date;
 };
-const questionSchema = new Schema<Question>(
+type SnapshotQuestion = Question & { correctIds?: string[] };
+const questionSchema = new Schema<SnapshotQuestion>(
   {
+    questionId: String,
+    optionIds: { type: [String], default: undefined },
+    correctIds: { type: [String], default: undefined },
+    shuffleStatements: Boolean,
     text: String,
     type: { type: String, enum: ["single", "multiple","boolean","short","essay"] },
     essay: Schema.Types.Mixed, topic: String,
@@ -104,13 +109,13 @@ const settingsSchema = new Schema<ExamInput["settings"]>(
     essayGrading:{type:String,enum:["teacher","gemini"]},
     scoring:String, mode:String, retryWrong:Boolean,
     allowGuest: Boolean,
-    attemptLimit: Number,
+    attemptLimit: { type: Number, default: 0, required: true, min: 0, cast: false, validate: Number.isSafeInteger },
     sectionOrder: String,
     hideSections: Boolean,
     restartNumbers: Boolean,
     shareRanking: Boolean,
-    shuffleQuestions: Boolean,
-    shuffleAnswers: Boolean,
+    shuffleQuestions: { type: Boolean, default: true },
+    shuffleAnswers: { type: Boolean, default: true },
     showScore: Boolean,
     showCorrect: Boolean,
     allowReview: Boolean,
@@ -167,7 +172,7 @@ type AttemptDoc = {
   title: string;
   sections: Section[];
   ordinal: number;
-  questions: Question[];
+  questions: SnapshotQuestion[];
   settings: ExamInput["settings"];
   maxScore: number;
   passScore: number;
@@ -232,7 +237,7 @@ const attemptSchema = new Schema<AttemptDoc>(
 );
 attemptSchema.index({ examId: 1, actor: 1, ordinal: 1 }, { unique: true });
 attemptSchema.index({ status: 1, deadline: 1 });
-attemptSchema.index({userId:1,startedAt:-1});
+attemptSchema.index({ userId: 1, startedAt: -1, _id: 1 });
 attemptSchema.index({"learning.pending":1},{sparse:true});
 attemptSchema.index({pendingFinish:1},{sparse:true});
 attemptSchema.index({"essays.queued":1,"essays.availableAt":1});

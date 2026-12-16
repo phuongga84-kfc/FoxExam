@@ -169,8 +169,8 @@ export function StudySummary({ r }: { r: Result }) {
         </p>
       )}
       <div className="sl-row">
-        {r.code && (
-          <Link className="primary" to={"/join/" + r.code}>
+        {r.code && r.canStart !== false && (
+          <Link className="primary" to={r.examType === "class" ? "/app/exams/" + r.examId : "/join/" + r.code}>
             Luyện tập lại
           </Link>
         )}

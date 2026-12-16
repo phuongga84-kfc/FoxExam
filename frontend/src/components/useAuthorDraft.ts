@@ -5,7 +5,7 @@ export function useAuthorDraft<T>(
   exam: string,
   version: string | undefined,
   data: T,
-  restore: (value: T) => void,
+  restore: (value: T, fields: Map<string, string | boolean>) => void,
   dirty: boolean,
   busy: boolean,
 ) {
@@ -102,7 +102,7 @@ export function useAuthorDraft<T>(
       if (saved.version !== version)
         return show("Đề gốc đã thay đổi. Không thể tự khôi phục phiên bản cũ.");
       if (dirty && !confirm("Thay nội dung đang nhập bằng bản tự lưu?")) return;
-      restore(saved.data);
+      restore(saved.data, new Map(saved.fields));
       setOffer(undefined);
       requestAnimationFrame(() => {
         for (const [name, value] of saved.fields) {

@@ -37,8 +37,21 @@ const Essays = lazy(() =>
 const EssayDetail = lazy(() =>
   import("./pages/Essays").then((m) => ({ default: m.EssayDetail })),
 );
-import { Dashboard } from "./pages/Dashboard";
-import { Classes, ClassDetail, Exams, ExamDetail } from "./pages/Catalog";
+const Dashboard = lazy(() =>
+  import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })),
+);
+const Classes = lazy(() =>
+  import("./pages/Catalog").then((m) => ({ default: m.Classes })),
+);
+const ClassDetail = lazy(() =>
+  import("./pages/Catalog").then((m) => ({ default: m.ClassDetail })),
+);
+const Exams = lazy(() =>
+  import("./pages/Catalog").then((m) => ({ default: m.Exams })),
+);
+const ExamDetail = lazy(() =>
+  import("./pages/Catalog").then((m) => ({ default: m.ExamDetail })),
+);
 const Editor = lazy(() =>
   import("./pages/Editor").then((m) => ({ default: m.Editor })),
 );
@@ -48,16 +61,27 @@ const AttemptPage = lazy(() =>
 const ResultPage = lazy(() =>
   import("./pages/Attempt").then((m) => ({ default: m.ResultPage })),
 );
-import { Results } from "./pages/Account";
-import { Account, Verify, ForgotPassword } from "./pages/Profile";
+const Results = lazy(() =>
+  import("./pages/Account").then((m) => ({ default: m.Results })),
+);
+const Account = lazy(() =>
+  import("./pages/Profile").then((m) => ({ default: m.Account })),
+);
+const Verify = lazy(() =>
+  import("./pages/Profile").then((m) => ({ default: m.Verify })),
+);
+const ForgotPassword = lazy(() =>
+  import("./pages/Profile").then((m) => ({ default: m.ForgotPassword })),
+);
 import "./styles.css";
-import "./workspace.css";import "./phase2.css";
+import "./workspace.css";
+import "./phase2.css";
 await refresh().catch(() => {});
 function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
 }
-const Smart=lazy(()=>import("./pages/Smart"))
+const Smart = lazy(() => import("./pages/Smart"));
 function StudentGuard() {
   return session((s) => s.user?.role) === "student" ? (
     <Outlet />
@@ -84,7 +108,8 @@ const router = createBrowserRouter(
         <Route path="exams" element={<Exams />} />
         <Route path="exams/:id" element={<ExamDetail />} />
         <Route path="results" element={<Results />} />
-        <Route element={<StudentGuard />}><Route path="smart" element={<Smart/>}/>
+        <Route element={<StudentGuard />}>
+          <Route path="smart" element={<Smart />} />
           <Route path="history" element={<History />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="bookmarks" element={<Notebook />} />

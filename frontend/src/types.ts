@@ -27,6 +27,7 @@ export type Row = {
 };
 export type Page<T> = { items: T[]; total: number };
 export type Question = {
+  questionId?: string; optionIds?: string[]; shuffleStatements?: boolean;
   text: string;
   type: "single" | "multiple" | "boolean" | "short" | "essay";
   topic?:string;
@@ -44,6 +45,7 @@ export type SectionView = {
   restartNumbers?: boolean;
 };
 export type Exam = {
+  attemptsUsed?:number; canStart?:boolean;
   createdAt?: string;
   hasEssay?:boolean; pending?:number;
   _id: string;
@@ -123,12 +125,12 @@ export type Run = SectionView & {
   answers: Answer[];
   flags: number[];
   questions: (Pick<Question, "text" | "options" | "type" | "points"> & {
-    instructions?:string;allowImage?:boolean;limit?:number;
+    questionId?:string;optionIds?:string[];instructions?:string;allowImage?:boolean;limit?:number;
     grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">;
     check?:{hashes:string[];explanation:string};
   })[];
 };
-export type Result = Row & {practice?:boolean;student?:boolean;total?:number;best?:number;code?:string} &
+export type Result = Row & {canStart?:boolean;examType?:"public"|"class";practice?:boolean;student?:boolean;total?:number;best?:number;code?:string} &
   SectionView & {
     examId: string;
     retryWrong?:boolean;

@@ -1,26 +1,17 @@
 import { validateImages } from "./images.js";
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { Attempt, Classroom, Exam } from "../models/index.js";
 import { env } from "../config/env.js";
 import { need, HttpError } from "../utils/http.js";
 import { accessibleExam, examState,examScope } from "./catalog.js";
-import { arrangeSections } from "./section-order.js";
+import { attemptOrder } from "./attempt-order.js";
 import { fullName, answerInput } from "../validators/domain.js";
 import { z } from "zod";
 import { grade, validAnswer, practiceFeedback as feedback, practiceInput } from "./grading.js";
 import {studentGoal,recordPractice,combo} from "./smart.js";
 type Run = InstanceType<typeof Attempt>;
-function shuffle<T>(values: T[], enabled: boolean) {
-  const arr = [...values];
-  if (enabled)
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-  return arr;
-}
 function guest(req: Request) {
   try {
     const c = jwt.verify(String(req.cookies.fox_guest), env.JWT_SECRET, {
@@ -35,17 +26,7 @@ function guest(req: Request) {
 export function forActor(req: Request) {
   return req.actor ? "user:" + req.actor.id : "guest:" + guest(req);
 }
-export async function start(req: Request, res: Response, id: string) {
-  const e = await accessibleExam(id, req.actor);
-  need(examState(e) === "ongoing", 409, "Đề thi chưa mở hoặc đã kết thúc");
-  need(
-    req.actor
-      ? req.actor.role === "student"
-      : e.examType === "public" && e.settings.allowGuest,
-    403,
-    "Cần tài khoản học sinh phù hợp",
-  );
-  const name = req.actor?.name ?? fullName.parse(req.body?.guestName);
+function ensureGuest(req: Request, res: Response) {
   let guestId = guest(req);
   if (!req.actor && !guestId) {
     guestId = randomUUID();
@@ -65,41 +46,51 @@ export async function start(req: Request, res: Response, id: string) {
       },
     );
   }
+  return guestId;
+}
+
+async function availability(examId: string, actor: string, limit: number) {
+  const last = await Attempt.findOne({ examId, actor })
+    .sort({ ordinal: -1 })
+    .select("ordinal status deadline")
+    .lean();
+  const attemptsUsed = last?.ordinal ?? 0;
+  const canResume = last?.status === "active" && +last.deadline > Date.now();
+  return { attemptsUsed, canStart: canResume || limit === 0 || attemptsUsed < limit };
+}
+
+export function attemptInfo(req: Request, res: Response, exam: InstanceType<typeof Exam>) {
+  const actor = req.actor ? "user:" + req.actor.id : "guest:" + ensureGuest(req, res);
+  return availability(exam._id, actor, exam.settings.attemptLimit);
+}
+
+export async function start(req: Request, res: Response, id: string) {
+  const e = await accessibleExam(id, req.actor);
+  need(examState(e) === "ongoing", 409, "Đề thi chưa mở hoặc đã kết thúc");
+  need(
+    req.actor
+      ? req.actor.role === "student"
+      : e.examType === "public" && e.settings.allowGuest,
+    403,
+    "Cần tài khoản học sinh phù hợp",
+  );
+  const name = req.actor?.name ?? fullName.parse(req.body?.guestName);
+  const guestId = ensureGuest(req, res);
   const actor = req.actor ? "user:" + req.actor.id : "guest:" + guestId;
-  const last = await Attempt.findOne({ examId: id, actor }).sort({
-    ordinal: -1,
-  });
+  const last = await Attempt.findOne({ examId: id, actor })
+    .sort({ ordinal: -1 })
+    .select("ordinal status deadline questions.questionId questions.optionIds")
+    .lean();
   if (last?.status === "active") {
     if (last.deadline.getTime() > Date.now()) return { _id: last._id };
-    await finish(last);
+    await finish(need(await Attempt.findById(last._id)));
   }
   const ordinal = (last?.ordinal ?? 0) + 1;
-  need(ordinal <= e.settings.attemptLimit, 409, "Đã hết lượt làm bài");
-  const arranged = arrangeSections(
-    e.questions,
-    e.sections ?? [],
-    e.settings.sectionOrder ?? "fixed",
-    e.settings.shuffleQuestions,
-    shuffle,
-  );
-  const questions = arranged.questions.map((q) => {
-    const order = shuffle(
-      q.options.map((_, i) => i),
-      e.settings.shuffleAnswers,
-    );
-    return {
-      topic: q.topic,
-      essay: q.essay,
-      accepted: q.accepted,
-      scale: q.scale,
-      text: q.text,
-      type: q.type,
-      points: q.points,
-      explanation: q.explanation,
-      options: order.map((i) => q.options[i]),
-      correct: order.flatMap((v, i) => (q.correct.includes(v) ? [i] : [])),
-    };
-  });
+  need(e.settings.attemptLimit === 0 || ordinal <= e.settings.attemptLimit, 409, "Đã hết lượt làm bài");
+  const legacy = last && !last.questions[0]?.questionId
+    ? await Attempt.findById(last._id).select("questions.text questions.options questions.type").lean()
+    : null;
+  const { questions, sections } = attemptOrder(e.toObject(), last?.questions, legacy?.questions);
   const startedAt = new Date();
   const deadline = new Date(
     Math.min(+startedAt + e.duration * 60000, e.endAt?.getTime() ?? Infinity),
@@ -117,7 +108,7 @@ export async function start(req: Request, res: Response, id: string) {
     guestId: req.actor ? null : guestId,
     actor,
     name,
-    sections: arranged.sections,
+    sections,
     title: e.title,
     examCode: e.code,
     subject: e.subject,
@@ -132,6 +123,12 @@ export async function start(req: Request, res: Response, id: string) {
     flags: [],
     startedAt,
     deadline,
+  }).catch(async (err: unknown) => {
+    // The unique (examId, actor, ordinal) index elects one winner on double-start.
+    if ((err as { code?: number }).code !== 11000) throw err;
+    const winner = await Attempt.findOne({ examId: id, actor, ordinal }).select("_id");
+    if (!winner) throw err;
+    return winner;
   });
   return { _id: r._id };
 }
@@ -311,6 +308,8 @@ export function view(r: Run) {
     flags: r.flags,
     revision: r.revision,
     questions: r.questions.map((q, index) => ({
+      questionId: q.questionId,
+      optionIds: q.optionIds,
       text: q.text,
       options: q.options,
       type: q.type,
@@ -375,11 +374,19 @@ function sectionScores(run: Run) {
 }
 export async function result(r: Run, teacher: boolean) {
   need(r.status === "submitted", 409, "Bài làm chưa nộp");
+  const current = teacher ? null : await Exam.findById(r.examId)
+    .select("settings.attemptLimit examType code")
+    .lean();
   return {
     _id: r._id,
     title: r.title,
     examId: r.examId,
-    ...(!teacher&&r.settings.mode==="practice"?{practice:true,student:!!r.userId,total:r.questions.length,code:r.examCode,...combo(r)}:{}),
+    ...(current ? {
+      code: current.code,
+      examType: current.examType,
+      ...await availability(r.examId, r.actor, current.settings.attemptLimit ?? 0),
+    } : {}),
+    ...(!teacher&&r.settings.mode==="practice"?{practice:true,student:!!r.userId,total:r.questions.length,...combo(r)}:{}),
     essays: r.essays?.map((e) => ({
       index: e.index,
       status: e.status === "finalized" ? "finalized" : "pending",
@@ -448,6 +455,8 @@ export async function result(r: Run, teacher: boolean) {
       ? {
           ...sectionView(r),
           questions: r.questions.map((q, i) => ({
+            questionId: q.questionId,
+            optionIds: q.optionIds,
             bookmarkable:
               !teacher &&
               r.userId &&

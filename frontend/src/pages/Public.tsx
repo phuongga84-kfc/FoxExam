@@ -1,3 +1,4 @@
+import { AttemptLimit } from "../components/AttemptLimit";
 import { useState } from "react";
 import {
   Link,
@@ -148,6 +149,7 @@ export function Join() {
                 <p>
                   {q.data.questionCount} câu · {q.data.duration} phút
                 </p>
+                <AttemptLimit exam={q.data} />
                 {q.data.state !== "ongoing" && (
                   <p className="join-availability" role="status">
                     {q.data.state === "ended"
@@ -179,7 +181,7 @@ export function Join() {
                 ) : (
                   <button
                     className="primary"
-                    disabled={starting || (!u && guestName.trim().length < 2)}
+                    disabled={starting || q.data.canStart === false || (!u && guestName.trim().length < 2)}
                     onClick={async () => {
                       start(true);
                       try {
@@ -196,13 +198,13 @@ export function Join() {
                             );
                           }
                           nav("/attempt/" + r.data._id);
-                        }, "Đã mở bài thi");
+                        }, "");
                       } finally {
                         start(false);
                       }
                     }}
                   >
-                    Bắt đầu làm bài
+                    {q.data.canStart === false ? "Đã hết lượt làm bài" : "Bắt đầu làm bài"}
                   </button>
                 )}
               </>

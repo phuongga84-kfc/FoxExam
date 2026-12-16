@@ -20,6 +20,7 @@ export function QuestionCards({
     const order = q.options.map((_, k) => k);
     order.splice(to, 0, ...order.splice(from, 1));
     update(i, {
+      optionIds: q.optionIds && order.map((k) => q.optionIds![k]),
       options: order.map((k) => q.options[k]),
       correct: q.correct.map((k) => order.indexOf(k)).sort((a, b) => a - b),
     });
@@ -56,7 +57,11 @@ export function QuestionCards({
                 onClick={() =>
                   set([
                     ...questions.slice(0, i + 1),
-                    structuredClone(q),
+                    {
+                      ...structuredClone(q),
+                      questionId: undefined,
+                      optionIds: undefined,
+                    },
                     ...questions.slice(i + 1),
                   ])
                 }
@@ -96,6 +101,12 @@ export function QuestionCards({
                 onChange={(ev) =>
                   update(i, {
                     type: ev.target.value as Question["type"],
+                    shuffleStatements: undefined,
+                    optionIds:
+                      ["single", "multiple"].includes(ev.target.value) &&
+                      q.options.length
+                        ? q.optionIds
+                        : undefined,
                     essay:
                       ev.target.value === "essay"
                         ? {
@@ -153,6 +164,18 @@ export function QuestionCards({
               value={q.essay}
               set={(essay) => update(i, { essay })}
             />
+          )}
+          {q.type === "boolean" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!q.shuffleStatements}
+                onChange={(ev) =>
+                  update(i, { shuffleStatements: ev.target.checked })
+                }
+              />
+              Các mệnh đề độc lập, cho phép đảo khi bật đảo đáp án
+            </label>
           )}
           {q.type === "boolean" && (
             <details>
@@ -295,6 +318,7 @@ export function QuestionCards({
                 disabled={q.type === "boolean" || q.options.length <= 2}
                 onClick={() =>
                   update(i, {
+                    optionIds: q.optionIds?.filter((_, j) => j !== n),
                     options: q.options.filter((_, j) => j !== n),
                     correct: q.correct
                       .filter((x) => x !== n)
@@ -314,7 +338,12 @@ export function QuestionCards({
               q.type === "boolean" ||
               q.options.length >= 12
             }
-            onClick={() => update(i, { options: [...q.options, ""] })}
+            onClick={() =>
+              update(i, {
+                options: [...q.options, ""],
+                optionIds: q.optionIds && [...q.optionIds, ""],
+              })
+            }
           >
             Thêm đáp án
           </button>

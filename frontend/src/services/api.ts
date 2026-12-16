@@ -84,7 +84,7 @@ export async function task(fn: () => Promise<unknown>, success: string) {
   try {
     await fn();
     await cache.invalidateQueries();
-    toast(success);
+    if (success) toast(success);
     return true;
   } catch (e) {
     toast(message(e), true);

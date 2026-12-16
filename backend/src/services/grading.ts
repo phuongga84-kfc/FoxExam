@@ -1,4 +1,7 @@
 type Question = {
+  questionId?: string;
+  optionIds?: string[];
+  correctIds?: string[];
   type: "single" | "multiple" | "boolean" | "short" | "essay";
   essay?: { limit: number };
   points: number;
@@ -31,9 +34,10 @@ export function practiceInput(runId: string, index: number, answer: Answer) {
     if (!pair) value = answer.normalize("NFC").trim().replace(/\s+/g, " ");
     else {
       const [n, d] = pair;
-      let x = n, y = d;
+      let x = n,
+        y = d;
       while (y !== 0n) [x, y] = [y, x % y];
-      const divisor = (x < 0n) === (d < 0n) ? x : -x;
+      const divisor = x < 0n === d < 0n ? x : -x;
       value = String(n / divisor) + "/" + String(d / divisor);
     }
   }
@@ -62,7 +66,16 @@ export function validAnswer(q: Question, a: Answer) {
     (q.type === "multiple" || a.length <= 1)
   );
 }
+export const optionKey = (questionId: string, optionId: string) =>
+  questionId + "/" + optionId;
+
 export function grade(q: Question, a: Answer) {
+  // The wire format uses display positions. Resolve those through this immutable
+  // snapshot, with positional keys only for attempts created before IDs existed.
+  const isCorrect = (i: number) =>
+    q.questionId && q.optionIds && q.correctIds
+      ? q.correctIds.includes(optionKey(q.questionId, q.optionIds[i]))
+      : q.correct.includes(i);
   const complete =
     q.type === "boolean"
       ? a.length === 4
@@ -77,13 +90,13 @@ export function grade(q: Question, a: Answer) {
         typeof a === "string" && !!q.accepted?.some((v) => equivalent(a, v));
     else if (Array.isArray(a) && q.type === "boolean") {
       const hits = a.filter(
-        (i) => q.correct.includes(Math.floor(i / 2)) === (i % 2 === 1),
+        (i) => isCorrect(Math.floor(i / 2)) === (i % 2 === 1),
       ).length;
       correct = hits === 4;
       ratio = (q.scale ?? [0, 0.1, 0.25, 0.5, 1])[hits];
     } else if (Array.isArray(a))
       correct =
-        a.length === q.correct.length && q.correct.every((i) => a.includes(i));
+        a.length === (q.correctIds ?? q.correct).length && a.every(isCorrect);
   }
   return { complete, correct, earned: q.points * (correct ? 1 : ratio) };
 }

@@ -1,3 +1,4 @@
+import { identifyQuestions } from "./attempt-order.js";
 import { ImageFile, imageIds } from "./images.js";
 import { Classroom, Exam, Attempt, User } from "../models/index.js";
 import { need, type Actor } from "../utils/http.js";
@@ -62,7 +63,7 @@ export async function describe(
     classNames: await Classroom.distinct("name", { _id: { $in: e.classIds } }),
     questionCount: questions.length,
     participants: await Attempt.countDocuments({ examId: e._id }),
-    ...(includeQuestions ? { questions, sections } : {}),
+    ...(includeQuestions ? { questions: identifyQuestions(questions, e._id), sections } : {}),
   };
 }
 export async function accessibleExam(id: string, a?: Actor) {

@@ -6,7 +6,7 @@ import * as images from "../services/images.js";
 import * as essays from "../services/essays.js";
 import * as lib from "../controllers/library.js";
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import * as auth from "../controllers/auth.js";
 import * as c from "../controllers/catalog.js";
 import * as s from "../controllers/statistics.js";
@@ -86,6 +86,14 @@ api.post("/exams/:id/archive", teacher, c.examStatus("archived"));
 api.post("/exams/:id/publish", teacher, c.examStatus("published"));
 api.post(
   "/exams/:id/start",
+  rateLimit({
+    windowMs: 60000,
+    limit: 180,
+    keyGenerator: req => req.actor?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { message: "Quá nhiều yêu cầu bắt đầu. Vui lòng thử lại sau." },
+  }),
   action((req, res) => attempts.start(req, res, id.parse(req.params.id))),
 );
 api.get(

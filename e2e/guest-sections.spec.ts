@@ -31,6 +31,17 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
   await page.getByLabel("Tên đề thi").fill("Ôn số học");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
   await page.getByLabel("Ai được phép làm?").selectOption("public");
+  const limit = page.getByLabel("Số lần làm bài");
+  await expect(limit).toHaveValue("0");
+  await expect(page.getByText("Không giới hạn lượt làm bài",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Đảo cả câu hỏi và đáp án")).toBeChecked();
+  for (const invalid of ["-1","1.5","1e3","", "abc", "9007199254740992"]) {
+    await limit.fill(invalid);
+    await expect(limit).toHaveAttribute("aria-invalid","true");
+    await page.getByRole("button",{name:"Lưu bản nháp"}).click();
+    await expect(page).toHaveURL(/exams\/new/);
+  }
+  await limit.fill("1");
   await page.getByLabel("Mỗi phần bắt đầu từ câu 1").check();
   await page.getByLabel("Đảo cả câu hỏi và đáp án").check();
   await page.getByLabel("Chia sẻ bảng xếp hạng", { exact: false }).check();
@@ -77,8 +88,7 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     ).toContainText("Minh An");
     await g.getByRole("button", { name: "Đổi tên" }).click();
     await g.getByLabel("Tên hiển thị").fill("Tên mới");
-    await start.click();
-    await expect(g.getByRole("alert")).toContainText("Đã hết lượt");
+    await expect(g.getByRole("button",{name:"Đã hết lượt làm bài"})).toBeDisabled();
     await page
       .getByRole("button", { name: "Bảng xếp hạng", exact: true })
       .click();

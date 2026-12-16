@@ -8,6 +8,8 @@ import {
   id,
   paging,
 } from "../validators/domain.js";
+import { identifyQuestions } from "../services/attempt-order.js";
+import { attemptInfo } from "../services/attempts.js";
 import * as catalog from "../services/catalog.js";
 import { studentExamFilter } from "../services/exam-filters.js";
 export const classes = action(async (req) => {
@@ -126,11 +128,12 @@ export const exams = action(async (req) => {
     total: await Exam.countDocuments(filter),
   };
 });
-export const detail = action(async (req) => {
+export const detail = action(async (req, res) => {
   const e = await catalog.accessibleExam(id.parse(req.params.id), req.actor);
-  return catalog.describe(e, e.teacherId === req.actor?.id);
+  if (e.teacherId === req.actor?.id) return catalog.describe(e, true);
+  return { ...await catalog.describe(e), ...await attemptInfo(req, res, e) };
 });
-export const byCode = action(async (req) => {
+export const byCode = action(async (req, res) => {
   const e = need(
     await Exam.findOne({
       code: code.parse(req.params.code),
@@ -138,11 +141,12 @@ export const byCode = action(async (req) => {
       status: "published",
     }),
   );
-  return catalog.describe(e);
+  return { ...await catalog.describe(e), ...await attemptInfo(req, res, e) };
 });
 export const createExam = action(async (req, res) => {
   const a = actor(req),
     v = examInput.parse(req.body);
+  v.questions = identifyQuestions(v.questions);
   await catalog.validateClasses(v, a);
   res.status(201);
   const folderId = id.optional().parse(req.query.folder);
@@ -152,6 +156,7 @@ export const createExam = action(async (req, res) => {
 export const editExam = action(async (req) => {
   const a = actor(req),
     v = examInput.parse(req.body);
+  v.questions = identifyQuestions(v.questions);
   await catalog.validateClasses(v, a);
   const version = z
     .string()
@@ -196,6 +201,6 @@ export const examStatus = (
   );
 export const copyExam = action(async (req) => {
   const e = await catalog.ownExam(id.parse(req.params.id), actor(req));
-  const { _id, code, createdAt, updatedAt, ...v } = e.toObject();
+  const { _id, code: _code, createdAt: _createdAt, updatedAt: _updatedAt, ...v } = e.toObject();
   return Exam.create({ ...v, title: e.title + " (bản sao)", status: "draft" });
 });

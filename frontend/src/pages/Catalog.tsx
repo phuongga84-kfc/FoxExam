@@ -1,3 +1,4 @@
+import { AttemptLimit } from "../components/AttemptLimit";
 import { Metrics } from "../components/Metrics";
 import { Insights } from "../components/Insights";
 import {
@@ -694,8 +695,8 @@ function StudentExams() {
                 <small>
                   {e.code} ·{" "}
                   {e.examType === "public" ? "Tự do" : e.classNames.join(", ")}{" "}
-                  · {e.duration} phút · {e.questionCount} câu · {e.participants}{" "}
-                  lượt
+                  · {e.duration} phút · {e.questionCount} câu · {e.participants} bài làm
+                  {" · "}{e.settings.attemptLimit === 0 ? "Không giới hạn" : "Tối đa " + e.settings.attemptLimit + " lượt"}
                 </small>
               </div>
               <span className="badge">
@@ -753,6 +754,7 @@ export function ExamDetail() {
         <p>
           Mở {date(v.startAt)} · Đóng {date(v.endAt)}
         </p>
+        <AttemptLimit exam={v} />
         <p>{v.instructions}</p>
         <p>
           Mã đề <code>{v.code}</code>
@@ -825,15 +827,15 @@ export function ExamDetail() {
           ) : (
             <button
               className="primary"
-              disabled={v.state !== "ongoing"}
+              disabled={v.state !== "ongoing" || v.canStart === false}
               onClick={() =>
                 task(async () => {
                   const r = await api.post(path + "/start");
                   nav("/attempt/" + r.data._id);
-                }, "Đã mở bài thi")
+                }, "")
               }
             >
-              Bắt đầu / tiếp tục
+              {v.canStart === false ? "Đã hết lượt làm bài" : "Bắt đầu / tiếp tục"}
             </button>
           )}
         </div>

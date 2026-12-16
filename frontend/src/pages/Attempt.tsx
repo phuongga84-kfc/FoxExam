@@ -1,17 +1,28 @@
 import { RichText } from "../components/RichText";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
-import { Clock3, UserRound, ClipboardList } from "lucide-react";
+import { Clock3 } from "lucide-react";
 import { api, task, get, message, toast } from "../services/api";
-import { Head, Logo, State, Confirm, date } from "../components/ui";
-import { Ranking } from "../components/ExamReports";
+import { Head, Logo, State, date } from "../components/ui";
+const Ranking = lazy(() =>
+  import("../components/ExamReports").then((m) => ({ default: m.Ranking })),
+);
 import { questionPosition } from "../components/sections";
-import { StudySummary } from "../components/StudySummary";
-import { PracticeRoom } from "../components/PracticeRoom";
+const StudySummary = lazy(() =>
+  import("../components/StudySummary").then((m) => ({
+    default: m.StudySummary,
+  })),
+);
+const PracticeRoom = lazy(() =>
+  import("../components/PracticeRoom").then((m) => ({
+    default: m.PracticeRoom,
+  })),
+);
 import type { Answer, Run, Result } from "../types";
 import { QuestionSheet } from "../components/QuestionSheet";
+import { complete } from "../components/AnswerInput";
 import "../exam-room.css";
 type Draft = Pick<Run, "answers" | "flags" | "revision">;
 function restore(run: Run): Draft {
@@ -97,7 +108,8 @@ function Room({ run }: { run: Run }) {
       JSON.stringify(draft.answers) !== JSON.stringify(run.answers) ||
         JSON.stringify(draft.flags) !== JSON.stringify(run.flags),
     ),
-    candidate = run.name,
+    confirm = useRef<HTMLDialogElement>(null),
+    [submitting, setSubmitting] = useState(false),
     [status, setStatus] = useState(""),
     [now, setNow] = useState(Date.now()),
     [blocked, block] = useState(false),
@@ -165,25 +177,17 @@ function Room({ run }: { run: Run }) {
       if (ending.current) return;
       ending.current = true;
       try {
-        if (
-          !expired &&
-          run.questions.some(
-            (q, i) =>
-              q.type === "boolean" && ref.current.answers[i].length !== 4,
-          ) &&
-          !window.confirm(
-            "Còn câu Đúng/Sai chưa đánh giá đủ bốn ý. Nộp bài ngay?",
-          )
-        )
-          return;
+        setSubmitting(true);
         if (!expired) await flush();
         await api.post(path + "/submit");
         localStorage.removeItem(key);
         nav("/result/" + run._id, { replace: true });
       } catch (e) {
         setStatus(message(e));
+        confirm.current?.close();
         if (!expired) toast(message(e));
       } finally {
+        setSubmitting(false);
         ending.current = false;
       }
     },
@@ -203,7 +207,7 @@ function Room({ run }: { run: Run }) {
         answers: draft.answers.map((a, j) => (j === n ? next : a)),
       });
     },
-    [edit, run.questions],
+    [edit],
   );
   const flag = useCallback(
     (n: number) => {
@@ -220,19 +224,26 @@ function Room({ run }: { run: Run }) {
   const clock = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+  const total = run.questions.length;
+  const answered = useMemo(
+    () => draft.answers.filter((a, i) => complete(run.questions[i], a)).length,
+    [draft.answers, run.questions],
+  );
   return (
-    <main className="exam-room">
+    <main className="exam-room test-room">
       <header className="exam-toolbar">
         <div className="exam-toolbar-inner">
-          <Logo />
-          <div className="exam-identity">
-            <UserRound size={16} />
-            {candidate}
+          <div className="exam-info">
+            <h1 title={run.title}>{run.title}</h1>
+            <span>
+              {answered}/{total} câu đã trả lời
+            </span>
           </div>
           <div
             className="exam-clock"
             data-urgent={left <= 300}
             aria-label={"Thời gian còn lại " + clock}
+            role="timer"
           >
             <Clock3 size={17} />
             {clock}
@@ -241,29 +252,65 @@ function Room({ run }: { run: Run }) {
             {blocked ? (
               <button onClick={() => location.reload()}>Tải lại</button>
             ) : (
-              <Confirm label="Nộp bài" onConfirm={() => submit(false)} />
+              <button
+                disabled={submitting || !left}
+                onClick={() => confirm.current?.showModal()}
+              >
+                Nộp bài
+              </button>
             )}
           </div>
         </div>
+        <progress aria-label="Tiến độ làm bài" max={total} value={answered} />
       </header>
-      <div className="exam-body">
-        <div className="exam-heading">
-          <div className="exam-mark">
-            <ClipboardList size={25} />
-          </div>
-          <div>
-            <small>Phòng thi · {run.questions.length} câu hỏi</small>
-            <h1>{run.title}</h1>
-          </div>
+      <dialog
+        className="exam-confirm"
+        ref={confirm}
+        aria-labelledby="confirm-title"
+      >
+        <h2 id="confirm-title">Nộp bài thi?</h2>
+        <p>{run.title}</p>
+        <dl>
+          <dt>Đã trả lời</dt>
+          <dd>
+            {answered}/{total}
+          </dd>
+          <dt>Chưa trả lời</dt>
+          <dd>{total - answered}</dd>
+          <dt>Đã đánh dấu</dt>
+          <dd>{draft.flags.length}</dd>
+          <dt>Thời gian còn lại</dt>
+          <dd>{clock}</dd>
+        </dl>
+        {run.questions.some(
+          (q, i) => q.type === "boolean" && !complete(q, draft.answers[i]),
+        ) && <p>Còn câu Đúng/Sai chưa đánh giá đủ bốn ý.</p>}
+        <div className="actions">
+          <button
+            disabled={submitting}
+            onClick={() => confirm.current?.close()}
+          >
+            Tiếp tục làm bài
+          </button>
+          <button
+            className="primary"
+            disabled={submitting || blocked || !left}
+            onClick={() => submit(false)}
+          >
+            Xác nhận
+          </button>
         </div>
-        <div className="exam-sync" role="status">
-          {status}
+      </dialog>
+      <div className="exam-body">
+        <div className="exam-sync">
+          <span className="exam-identity">{run.name}</span>
+          <span role="status">{status}</span>
         </div>
         <QuestionSheet
           run={run}
           answers={draft.answers}
           flags={draft.flags}
-          disabled={!left || blocked}
+          disabled={!left || blocked || submitting}
           onAnswer={answer}
           onFlag={flag}
         />
@@ -297,8 +344,24 @@ export function ResultPage() {
   return (
     <main className="room">
       <Logo />
-      <Head eyebrow={r.practice?"KẾT QUẢ LUYỆN TẬP":"KẾT QUẢ BÀI THI"} title={r.title!} />
+      <Head
+        eyebrow={r.practice ? "KẾT QUẢ LUYỆN TẬP" : "KẾT QUẢ BÀI THI"}
+        title={r.title!}
+      />
       {r.practice && <StudySummary r={r} />}
+      {!r.practice && r.code && r.canStart !== false && (
+        <Link
+          className="primary"
+          to={
+            r.examType === "class"
+              ? "/app/exams/" + r.examId
+              : "/join/" + r.code
+          }
+        >
+          Làm lại đề
+        </Link>
+      )}
+      {r.canStart === false && <p>Đã hết lượt làm bài</p>}
       <section className="panel result-summary">
         {r.score != null && !!r.maxScore && (
           <progress

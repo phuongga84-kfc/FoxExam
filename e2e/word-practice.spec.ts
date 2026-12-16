@@ -49,7 +49,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
    await held;
    await route.continue();
  });
- await g.getByRole("radio",{name:"Ba",exact:true}).waitFor();await g.keyboard.press("2");await g.keyboard.press("Enter");
+ await g.getByRole("radio",{name:"Ba",exact:true}).waitFor();const wrongKey=await g.getByRole("radio",{name:"Ba",exact:true}).evaluate(el=>String(Array.from(document.querySelectorAll('input[type="radio"]')).indexOf(el)+1));await g.keyboard.press(wrongKey);await g.keyboard.press("Enter");
  await expect(g.getByRole("heading",{name:"Chưa chính xác"})).toBeVisible();
  await g.getByRole("button",{name:"Thử lại"}).click();await g.getByRole("radio",{name:"Hai",exact:true}).check();
  await g.keyboard.press("Enter");await expect(g.getByRole("heading",{name:"Chính xác!"})).toBeVisible();await g.keyboard.press("Enter");

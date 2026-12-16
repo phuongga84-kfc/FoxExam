@@ -32,6 +32,12 @@ export const classInput = z
   .strict();
 export const question = z
   .object({
+    questionId: id.optional(),
+    optionIds: z
+      .array(id.or(z.literal("")))
+      .max(12)
+      .optional(),
+    shuffleStatements: z.boolean().optional(),
     text: z.string().trim().min(1).max(5000),
     type: z.enum(["single", "multiple", "boolean", "short", "essay"]),
     topic: z.string().trim().max(120).optional(),
@@ -77,6 +83,10 @@ export const question = z
   .strict()
   .refine(
     (q) =>
+      (!q.optionIds ||
+        (q.optionIds.length <= q.options.length &&
+          new Set(q.optionIds.filter(Boolean)).size ===
+            q.optionIds.filter(Boolean).length)) &&
       (q.type === "essay" || !q.essay) &&
       new Set(q.correct).size === q.correct.length &&
       q.correct.every((i) => i < q.options.length) &&
@@ -116,13 +126,13 @@ export const settings = z
     mode: z.enum(["test", "practice"]).optional(),
     retryWrong: z.boolean().optional(),
     allowGuest: z.boolean(),
-    attemptLimit: z.number().int().min(1).max(100),
+    attemptLimit: z.number().int().safe().nonnegative().default(0),
     sectionOrder: z.enum(["fixed", "all", "group"]).optional(),
     hideSections: z.boolean().optional(),
     restartNumbers: z.boolean().optional(),
     shareRanking: z.boolean().optional(),
-    shuffleQuestions: z.boolean(),
-    shuffleAnswers: z.boolean(),
+    shuffleQuestions: z.boolean().default(true),
+    shuffleAnswers: z.boolean().default(true),
     showScore: z.boolean(),
     showCorrect: z.boolean(),
     allowReview: z.boolean(),
@@ -149,6 +159,10 @@ export const examInput = z
     questions: z.array(question).min(1).max(200),
   })
   .strict()
+  .refine((e) => {
+    const ids = e.questions.map((q) => q.questionId).filter(Boolean);
+    return new Set(ids).size === ids.length;
+  }, "Mã câu hỏi bị trùng")
   .refine(
     (e) =>
       e.settings.essayGrading !== "gemini" ||

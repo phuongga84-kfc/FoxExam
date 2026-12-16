@@ -39,9 +39,9 @@ const blank = (): Question => ({
 });
 const defaults = {
   allowGuest: false,
-  attemptLimit: 1,
-  shuffleQuestions: false,
-  shuffleAnswers: false,
+  attemptLimit: 0,
+  shuffleQuestions: true,
+  shuffleAnswers: true,
   showScore: true,
   showCorrect: false,
   allowReview: true,
@@ -79,8 +79,8 @@ function Form({ exam: e }: { exam?: Exam }) {
     [allowGuest, allow] = useState(
       e?.examType === "public" ? e.settings.allowGuest : true,
     ),
-    [mixQ, mixQuestions] = useState(e?.settings.shuffleQuestions ?? false),
-    [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? false),
+    [mixQ, mixQuestions] = useState(e?.settings.shuffleQuestions ?? !e),
+    [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? !e),
     [busy, wait] = useState(false),
     [saveError, setSaveError] = useState("");
   const [title, setTitle] = useState(e?.title ?? ""),
@@ -93,6 +93,11 @@ function Form({ exam: e }: { exam?: Exam }) {
     "teacher" | "gemini" | "legacy"
   >(e?.settings.essayGrading ?? (legacyGrading ? "legacy" : "teacher"));
   const [weightedMax, setWeightedMax] = useState(String(e?.maxScore ?? 10));
+  const [limit, setLimit] = useState(
+    String(e?.settings.attemptLimit ?? defaults.attemptLimit),
+  );
+  const validLimit =
+    /^[0-9]+$/.test(limit) && Number.isSafeInteger(Number(limit));
   const [duration, setDuration] = useState(String(e?.duration ?? 45));
   const [wordWarnings, setWordWarnings] = useState<string[]>([]);
   const total = Number(
@@ -134,7 +139,7 @@ function Form({ exam: e }: { exam?: Exam }) {
       problem,
       step,
     },
-    (v) => {
+    (v, fields) => {
       set(v.questions);
       setSections(v.sections);
       setTitle(v.title);
@@ -145,6 +150,9 @@ function Form({ exam: e }: { exam?: Exam }) {
       allow(v.allowGuest);
       mixQuestions(v.mixQ);
       mixAnswers(v.mixA);
+      setLimit(
+        String(fields.get("attemptLimit") ?? e?.settings.attemptLimit ?? 0),
+      );
       setDuration(v.duration);
       setWeightedMax(v.weightedMax);
       setEssayGrading(v.essayGrading);
@@ -191,7 +199,54 @@ function Form({ exam: e }: { exam?: Exam }) {
     draft.changed();
     try {
       const result = parsePaper(value);
-      set(result.questions);
+      // Recover identities when the text editor re-parses or reorders existing items.
+      const remaining = new Set(questions);
+      const matched = result.questions.map((q) => {
+        const old = questions.find(
+          (item) =>
+            remaining.has(item) && item.text === q.text && item.type === q.type,
+        );
+        if (old) remaining.delete(old);
+        return old;
+      });
+      set(
+        result.questions.map((q, i) => {
+          const old =
+            matched[i] ??
+            (questions.length === result.questions.length &&
+            remaining.has(questions[i])
+              ? questions[i]
+              : undefined);
+          if (!old) return q;
+          const used = new Set<number>();
+          const slots = q.options.map((o) => {
+            const j = old.options.findIndex(
+              (value, k) => value === o && !used.has(k),
+            );
+            if (j >= 0) used.add(j);
+            return j;
+          });
+          // Preserve an edited option's ID only if it wasn't moved elsewhere.
+          const optionIds =
+            old.optionIds &&
+            slots.map((j, k) => {
+              if (
+                j < 0 &&
+                old.options.length === q.options.length &&
+                !used.has(k)
+              )
+                j = k;
+              return old.optionIds?.[j] ?? "";
+            });
+          return {
+            ...q,
+            questionId: old.questionId,
+            optionIds,
+            shuffleStatements:
+              q.type === "boolean" ? old.shuffleStatements : undefined,
+          };
+        }),
+      );
       setSections(result.sections);
       report("");
     } catch (error) {
@@ -294,6 +349,7 @@ function Form({ exam: e }: { exam?: Exam }) {
             return;
           }
           if (!ev.currentTarget.reportValidity()) return;
+          if (!validLimit) return;
           if (type === "class" && !classIds.length) {
             document.querySelector<HTMLInputElement>(".rooms input")?.focus();
             return;
@@ -910,13 +966,23 @@ function Form({ exam: e }: { exam?: Exam }) {
               <label>
                 Số lần làm bài
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
                   required
-                  min="1"
-                  max="100"
                   name="attemptLimit"
-                  defaultValue={e?.settings.attemptLimit ?? 1}
+                  value={limit}
+                  aria-invalid={!validLimit}
+                  aria-describedby="limit-hint"
+                  onChange={(ev) => setLimit(ev.target.value)}
                 />
+                <small id="limit-hint" aria-live="polite">
+                  {!validLimit
+                    ? "Nhập số nguyên không âm trong phạm vi số nguyên an toàn."
+                    : Number(limit) === 0
+                      ? "Không giới hạn lượt làm bài"
+                      : "Nhập 0 để không giới hạn lượt làm bài."}
+                </small>
               </label>
               <label>
                 Mở đề

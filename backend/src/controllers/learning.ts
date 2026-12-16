@@ -33,9 +33,14 @@ export const history = action(async (req) => {
       },
     }),
   };
+  const direction = q.sort === "old" ? (1 as const) : (-1 as const);
   const [items, total] = await Promise.all([
     Attempt.aggregate([
       { $match: filter },
+      // Use the history index before the score-visibility projection.
+      ...(q.sort === "score"
+        ? []
+        : [{ $sort: { startedAt: direction, _id: -direction as 1 | -1 } }]),
       {
         $project: {
           name: 1,
@@ -50,12 +55,9 @@ export const history = action(async (req) => {
           score: { $cond: ["$settings.showScore", "$score", "$$REMOVE"] },
         },
       },
-      {
-        $sort:
-          q.sort === "score"
-            ? { score: -1, startedAt: -1, _id: 1 }
-            : { startedAt: q.sort === "old" ? 1 : -1, _id: 1 },
-      },
+      ...(q.sort === "score"
+        ? [{ $sort: { score: -1, startedAt: -1, _id: 1 } as const }]
+        : []),
       { $skip: (q.page - 1) * q.limit },
       { $limit: q.limit },
     ]),
@@ -97,7 +99,7 @@ export const insights = action(async (req) => {
   });
   for await (const run of Attempt.find({ userId })
     .select(
-      "examId startedAt title status submittedAt score maxScore settings.showScore settings.showCorrect settings.allowReview questions.type questions.points questions.correct questions.accepted questions.scale questions.topic answers",
+      "examId startedAt title status submittedAt score maxScore settings.showScore settings.showCorrect settings.allowReview questions.type questions.points questions.correct questions.questionId questions.optionIds questions.correctIds questions.accepted questions.scale questions.topic answers",
     )
     .sort({ submittedAt: 1, _id: 1 })
     .lean()
