@@ -1,5 +1,55 @@
 # FoxExam · Kiểm thử đảo đề ngày 16/12/2026
 
+## Luyện tập trên điện thoại · 16/12/2026
+
+[Triển khai và kiểm tra production](DEPLOY_REPORT.md) · [Dữ liệu trước](reports/practice/before/results.json) · [Dữ liệu sau](reports/practice/after/results.json)
+
+### Kết quả kiểm thử trước khi phát hành
+
+Đơn vị đếm là test của runner hoặc một chuỗi thao tác đầy đủ ở một khổ màn hình. Không cộng các lần chạy chẩn đoán vào tổng. Bảng này tách riêng khỏi lần kiểm thử đảo đề 68 ca ở phần sau.
+
+| Nhóm | PASS | FAIL | SKIPPED |
+|---|---:|---:|---:|
+| [Vitest](reports/practice/ux-vit.log) gồm 4 ca thao tác và 8 ca thuật toán | 12 | 0 | 0 |
+| [Backend, Supertest và MongoDB tạm](reports/practice/ux-api.log) | 39 | 0 | 0 |
+| [Playwright, 6 khổ màn hình](reports/practice/ux-after.log) | 6 | 0 | 0 |
+| [Playwright, đề 30 câu của học sinh và khách](reports/practice/ux-shuffle.log) | 1 | 0 | 0 |
+| [Playwright, nhập Word và luyện lại](reports/practice/ux-word.log) | 1 | 0 | 0 |
+| **Tổng** | **59** | **0** | **0** |
+
+TypeScript của hai workspace và git diff --check đạt. Dự án không khai báo lệnh lint. Đã dùng Prettier cho mã TypeScript và script QA. Vite cảnh báo cấu hình Tailwind khi chạy máy chủ test cục bộ. Trình duyệt đã hiển thị đúng các kiểu nút. [Log typecheck](reports/practice/ux-types.log) · [Log build](reports/practice/ux-build.log).
+
+### Vị trí và vùng bấm
+
+Tọa độ CSS tính từ góc trên bên trái của viewport. Sau sửa, nút Kiểm tra và Thử lại có cùng x, y, chiều rộng và chiều cao. Khi trả lời đúng, Câu tiếp theo dùng cùng ô phải. Câu cuối dùng Hoàn thành. Bên trái là Bỏ qua khi chưa kiểm tra và Câu tiếp theo khi sai. Chiều cao 48 px, khoảng trống hai cột 10 px, màu chính #2563eb. Hiệu ứng đổi nút 170 ms, phản hồi 180 ms, hỗ trợ giảm chuyển động.
+
+| Viewport | x | y | Rộng × cao | Ảnh |
+|---|---:|---:|---|---|
+| 320 × 568 | 165 | 495 | 128 × 48 | [Trước](reports/practice/before/320-wrong.png) · [Chọn](reports/practice/after/320-check.png) · [Sai](reports/practice/after/320-wrong.png) · [Thử lại](reports/practice/after/320-retry.png) · [Đúng](reports/practice/after/320-correct.png) |
+| 360 × 800 | 185 | 727 | 148 × 48 | [Trước](reports/practice/before/360-wrong.png) · [Chọn](reports/practice/after/360-check.png) · [Sai](reports/practice/after/360-wrong.png) · [Thử lại](reports/practice/after/360-retry.png) · [Đúng](reports/practice/after/360-correct.png) |
+| 390 × 844 | 200 | 771 | 163 × 48 | [Trước](reports/practice/before/390-wrong.png) · [Chọn](reports/practice/after/390-check.png) · [Sai](reports/practice/after/390-wrong.png) · [Thử lại](reports/practice/after/390-retry.png) · [Đúng](reports/practice/after/390-correct.png) |
+| 430 × 932 | 220 | 859 | 183 × 48 | [Trước](reports/practice/before/430-wrong.png) · [Chọn](reports/practice/after/430-check.png) · [Sai](reports/practice/after/430-wrong.png) · [Thử lại](reports/practice/after/430-retry.png) · [Đúng](reports/practice/after/430-correct.png) |
+| 768 × 1024 | 389 | 945 | 348 × 48 | [Trước](reports/practice/before/768-wrong.png) · [Chọn](reports/practice/after/768-check.png) · [Sai](reports/practice/after/768-wrong.png) · [Thử lại](reports/practice/after/768-retry.png) · [Đúng](reports/practice/after/768-correct.png) |
+| 1366 × 768 | 688 | 689 | 380 × 48 | [Trước](reports/practice/before/1366-wrong.png) · [Chọn](reports/practice/after/1366-check.png) · [Sai](reports/practice/after/1366-wrong.png) · [Thử lại](reports/practice/after/1366-retry.png) · [Đúng](reports/practice/after/1366-correct.png) |
+
+Ở 390 px trước sửa, Kiểm tra nằm tại (211,81 · 649) và Thử lại tại (27 · 746,91). Khi có phản hồi, thanh nút chuyển từ sticky sang static và trang gọi scrollIntoView. Phiên bản mới tách khung cuộn câu hỏi khỏi thanh thao tác. Không đổi vị trí cuộn khi kiểm tra ở các ca đã đo. Chỉ đặt lại đầu khung câu hỏi khi chuyển câu. Trên màn hình 320 × 568 phải cuộn vùng câu hỏi để xem hết các lựa chọn.
+
+### Luồng đã kiểm tra
+
+- Đăng nhập bằng học sinh QA trong lớp riêng. Chọn sai, kiểm tra, tải lại, thử lại, chọn sai thêm ba lần, sửa đúng và chuyển câu. Ở câu sau chọn sai rồi đi tiếp. Ba câu cuối trả lời đúng ngay lần đầu. Xác nhận tiến độ, đồng hồ thay đổi, đánh dấu và trạng thái sau reload ở các bước chưa kiểm tra, sai, thử lại, đúng.
+- Bấm nhanh bằng 10–12 sự kiện click liên tiếp trên nút kiểm tra. So sánh nội dung và thứ tự đáp án khi thử lại, Combo, kỷ lục, XP và số lần ghi điểm. Sai rồi sửa đúng giữ Combo 0 và XP ban đầu. Ba câu đúng tiếp theo đạt Combo 3. Kết quả 6/10, đúng 3/5 lần trả lời đầu.
+- Kiểm tra sự kiện Web Audio trên trình duyệt, cặp tần số sai 392 và 330 Hz, đúng 660 và 988 Hz. Chưa kiểm tra âm lượng thực tế qua loa điện thoại. Các kích thước là viewport Chrome mô phỏng.
+- Lưu riêng đáp án đang hiển thị và trạng thái đã kiểm tra trong sessionStorage. Không thay đổi khóa đáp án, thuật toán đảo, điểm lần đầu hay logic thưởng trên máy chủ. Kiểm tra lưu và phục hồi trong cùng tab, không bảo đảm giữ nháp khi xóa dữ liệu trình duyệt.
+- Các lần chạy ban đầu phát hiện script giả định dấu sao luôn tắt và phiên QA luôn mới. Đã đổi sang kiểm tra trạng thái đảo của dấu sao và đọc lại sau khi lưu. Một lần chạy lại chạm giới hạn đăng nhập trên máy chủ thử nghiệm dùng chung. Đã chạy đủ sáu khổ trên DB tạm mới, không đổi rate limit.
+
+### Chạy lại trên máy
+
+Từ thư mục FoxExam, chạy `node --import tsx tests/practice/local.mts`. Máy chủ thử nghiệm dùng cổng 4368 và 5368. Chạy Vitest bằng `npm exec --offline --yes --package=vitest@5.1.2 -- vitest run tests/practice/actions.test.ts tests/shuffle/order.test.ts`. Chế độ production của script thực hiện ghi dữ liệu QA thật, chỉ dùng trong phạm vi đã được cho phép.
+
+---
+
+## Kết quả đợt kiểm thử đảo đề trước đó
+
 **Kết quả trên môi trường thử nghiệm** — 5 học sinh hoàn thành 20 lượt mỗi người trên cùng đề 30 câu. Cả 100 lượt khớp điểm kỳ vọng, không lặp thứ tự câu trong 95 cặp lượt liên tiếp. Học sinh và khách đều hoàn thành hai lượt luyện tập, giữ đúng điểm theo lần trả lời đầu tiên.
 
 | Bộ kiểm thử cuối | Tổng | PASS | FAIL | SKIPPED |

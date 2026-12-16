@@ -20,6 +20,7 @@ import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
 import { api, cache, message, useData } from "../services/api";
 import { AnswerInput, complete } from "./AnswerInput";
+import { countsForReward, practiceActions } from "./practiceActions";
 import { Logo, State } from "./ui";
 import { questionPosition } from "./sections";
 import type { Answer, Run, Result } from "../types";
@@ -35,6 +36,8 @@ type Progress = {
   revision: number;
   cursor: number;
   first?: Answer;
+  // The displayed retry can differ from the immutable answer used for scoring.
+  display?: { answer: Answer; checked: boolean };
   finishing: boolean;
   pending: Operation[];
 };
@@ -98,13 +101,15 @@ export function PracticeRoom({ run }: { run: Run }) {
     index = indices[cursor],
     q = run.questions[index];
   const [answer, setAnswer] = useState<Answer>(
-    initial.first ?? (review ? [] : (run.answers[index] ?? [])),
+    initial.display?.answer ??
+      initial.first ??
+      (review ? [] : (run.answers[index] ?? [])),
   );
   const [busy, wait] = useState(initial.finishing),
     [error, report] = useState("");
   const [feedback, show] = useState<NonNullable<Run["feedback"]> | null>(() =>
-    initial.first !== undefined
-      ? (checkAnswer(run, index, initial.first) ?? run.feedback ?? null)
+    (initial.display?.checked ?? initial.first !== undefined)
+      ? (checkAnswer(run, index, answer) ?? run.feedback ?? null)
       : null,
   );
   const profile = useData<Level>("/smart/level", !!run.student);
@@ -238,6 +243,13 @@ export function PracticeRoom({ run }: { run: Run }) {
     };
   }, [key]);
   const drawer = useRef<HTMLDialogElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  function edit(value: Answer) {
+    progress.current.display = { answer: value, checked: false };
+    setAnswer(value);
+    show(null);
+    save();
+  }
   function react(ok: boolean, first: boolean) {
     const state = progress.current;
     const n = first && ok ? score.combo + 1 : 0;
@@ -272,9 +284,14 @@ export function PracticeRoom({ run }: { run: Run }) {
         report("Hãy tải lại trang để cập nhật dữ liệu luyện tập.");
         return;
       }
-      react(f.correct, !review && state.first === undefined);
+      const first = countsForReward(review, state.first !== undefined);
+      react(f.correct, first);
       show(f);
-      if (review || state.first !== undefined) return;
+      state.display = { answer, checked: true };
+      if (!first) {
+        save();
+        return;
+      }
       state.first = answer;
     } else if (cursor + 1 === indices.length) {
       state.finishing = true;
@@ -282,6 +299,7 @@ export function PracticeRoom({ run }: { run: Run }) {
     } else {
       state.cursor = cursor + 1;
       state.first = undefined;
+      state.display = undefined;
       setCursor(state.cursor);
       setAnswer(
         run.questions[indices[state.cursor]].type === "short" ? "" : [],
@@ -353,18 +371,19 @@ export function PracticeRoom({ run }: { run: Run }) {
     if (!review && remaining === 30) play("warning");
   }, [remaining, review]);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (scroll.current) scroll.current.scrollTop = 0;
   }, [cursor]);
-  useEffect(() => {
-    if (feedback)
-      document
-        .querySelector(".practice-body .response")
-        ?.scrollIntoView({ block: "nearest" });
-  }, [feedback]);
   if (review && !run.reviewIndices && !history.data)
     return <State loading={history.isLoading} error={history.error} />;
   if (!q) return <Link to={result}>Xem kết quả</Link>;
   const personal = reward ?? profile.data;
+  const actions = practiceActions(feedback?.correct);
+  const labels = {
+    check: "Kiểm tra",
+    skip: "Bỏ qua",
+    retry: "Thử lại",
+    next: cursor + 1 === indices.length ? "Hoàn thành" : "Câu tiếp theo",
+  };
   const celebrate =
     feedback && (reward?.up || reward?.goal || !!milestones[score.combo]);
   return (
@@ -389,117 +408,124 @@ export function PracticeRoom({ run }: { run: Run }) {
         </div>
       </header>
       <div className="practice-body">
-        <div className="sl-top">
-          <Foxy
-            pose={
-              feedback
-                ? reward?.up
-                  ? 7
-                  : feedback.correct
-                    ? score.combo >= 3
-                      ? 6
-                      : 2
-                    : 3
-                : cursor
-                  ? 4
-                  : 0
-            }
-            size={76}
-          />
-          <div>
-            <button
-              className="sl-index"
-              aria-label="Danh sách câu hỏi"
-              onClick={() => drawer.current?.showModal()}
-            >
-              {review ? "Ôn lại câu sai" : "Luyện tập"} · {cursor + 1}/
-              {indices.length} ▾
-            </button>
-            <dialog ref={drawer} className="sl-dialog">
-              <h2>Tiến độ luyện tập</h2>
-              <p>Làm theo thứ tự để giữ kết quả lần đầu.</p>
-              <ol>
-                {indices.map((n, k) => (
-                  <li key={n} aria-current={k === cursor ? "step" : undefined}>
-                    Câu {k + 1} ·{" "}
-                    {k === cursor
-                      ? "Đang làm"
-                      : k < cursor
-                        ? "Đã qua"
-                        : "Chưa làm"}
-                  </li>
-                ))}
-              </ol>
-              <button onClick={() => drawer.current?.close()}>Tiếp tục</button>
-            </dialog>
-            {run.student && personal && (
-              <b>
-                Cấp {personal.level} · {personal.xp} XP
-              </b>
-            )}
-            <progress
-              max={indices.length}
-              value={cursor + Number(!!feedback)}
-              aria-label="Tiến độ luyện tập"
+        <div className="practice-scroll" ref={scroll}>
+          <div className="sl-top">
+            <Foxy
+              pose={
+                feedback
+                  ? reward?.up
+                    ? 7
+                    : feedback.correct
+                      ? score.combo >= 3
+                        ? 6
+                        : 2
+                      : 3
+                  : cursor
+                    ? 4
+                    : 0
+              }
+              size={76}
             />
-          </div>
-          {!review && <Combo value={score.combo} best={score.best} />}
-        </div>
-        <section
-          key={cursor}
-          data-correct={feedback?.correct}
-          className="exam-question"
-        >
-          <small>{questionPosition(run, index).heading}</small>
-          <header>
-            <strong>Câu {questionPosition(run, index).number}</strong>
-            {run.canSave && !review && (
+            <div>
               <button
-                aria-label="Đánh dấu câu hỏi"
-                aria-pressed={saved.includes(index)}
-                onClick={async () => {
-                  try {
-                    const star = !saved.includes(index);
-                    if (progress.current.pending.length) await drain();
-                    if (!mounted.current || progress.current.pending.length)
-                      return;
-                    await api.post("/smart/memory", {
-                      attempt: run._id,
-                      index,
-                      star,
-                    });
-                    mark(
-                      star
-                        ? [...saved, index]
-                        : saved.filter((i) => i !== index),
-                    );
-                  } catch (e) {
-                    report(message(e));
-                  }
-                }}
+                className="sl-index"
+                aria-label="Danh sách câu hỏi"
+                onClick={() => drawer.current?.showModal()}
               >
-                <Bookmark
-                  size={18}
-                  fill={saved.includes(index) ? "currentColor" : "none"}
-                />
+                {review ? "Ôn lại câu sai" : "Luyện tập"} · {cursor + 1}/
+                {indices.length} ▾
               </button>
-            )}
-          </header>
-          <RichText value={questionPosition(run, index).material ?? ""} />
-          <h2>
-            <RichText value={q.text} />
-          </h2>
-          <AnswerInput
-            q={q}
-            n={index}
-            answer={answer}
-            disabled={busy || !!feedback}
-            onChange={(v) => {
-              play("select");
-              setAnswer(v);
-            }}
-          />
-        </section>
+              <dialog ref={drawer} className="sl-dialog">
+                <h2>Tiến độ luyện tập</h2>
+                <p>Làm theo thứ tự để giữ kết quả lần đầu.</p>
+                <ol>
+                  {indices.map((n, k) => (
+                    <li
+                      key={n}
+                      aria-current={k === cursor ? "step" : undefined}
+                    >
+                      Câu {k + 1} ·{" "}
+                      {k === cursor
+                        ? "Đang làm"
+                        : k < cursor
+                          ? "Đã qua"
+                          : "Chưa làm"}
+                    </li>
+                  ))}
+                </ol>
+                <button onClick={() => drawer.current?.close()}>
+                  Tiếp tục
+                </button>
+              </dialog>
+              {run.student && personal && (
+                <b>
+                  Cấp {personal.level} · {personal.xp} XP
+                </b>
+              )}
+              <progress
+                max={indices.length}
+                value={cursor + Number(!!feedback)}
+                aria-label="Tiến độ luyện tập"
+              />
+            </div>
+            {!review && <Combo value={score.combo} best={score.best} />}
+          </div>
+          <section
+            key={cursor}
+            data-correct={feedback?.correct}
+            className="exam-question"
+          >
+            <small>{questionPosition(run, index).heading}</small>
+            <header>
+              <strong>Câu {questionPosition(run, index).number}</strong>
+              {run.canSave && !review && (
+                <button
+                  aria-label="Đánh dấu câu hỏi"
+                  aria-pressed={saved.includes(index)}
+                  onClick={async () => {
+                    try {
+                      const star = !saved.includes(index);
+                      if (progress.current.pending.length) await drain();
+                      if (!mounted.current || progress.current.pending.length)
+                        return;
+                      await api.post("/smart/memory", {
+                        attempt: run._id,
+                        index,
+                        star,
+                      });
+                      mark(
+                        star
+                          ? [...saved, index]
+                          : saved.filter((i) => i !== index),
+                      );
+                    } catch (e) {
+                      report(message(e));
+                    }
+                  }}
+                >
+                  <Bookmark
+                    size={18}
+                    fill={saved.includes(index) ? "currentColor" : "none"}
+                  />
+                </button>
+              )}
+            </header>
+            <RichText value={questionPosition(run, index).material ?? ""} />
+            <h2>
+              <RichText value={q.text} />
+            </h2>
+            <AnswerInput
+              q={q}
+              n={index}
+              answer={answer}
+              disabled={busy || !!feedback}
+              onChange={(v) => {
+                play("select");
+                edit(v);
+              }}
+            />
+          </section>
+        </div>
         {feedback && (
           <section
             role="status"
@@ -534,45 +560,21 @@ export function PracticeRoom({ run }: { run: Run }) {
           </section>
         )}
         {error && <p role="alert">{error}</p>}
-        <div
-          className="actions"
-          style={feedback ? { position: "static" } : undefined}
-        >
-          {!feedback ? (
-            <>
-              <button disabled={busy} onClick={() => act("skip")}>
-                Bỏ qua
-              </button>
-              <button
-                className="primary"
-                disabled={busy || !complete(q, answer)}
-                onClick={() => act("check")}
-              >
-                Kiểm tra
-              </button>
-            </>
-          ) : (
-            <>
-              {!feedback.correct && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    show(null);
-                    setAnswer(q.type === "short" ? "" : []);
-                  }}
-                >
-                  Thử lại
-                </button>
-              )}
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => act("next")}
-              >
-                {cursor + 1 === indices.length ? "Hoàn thành" : "Câu tiếp theo"}
-              </button>
-            </>
-          )}
+        <div className="actions">
+          {actions.map((action, i) => (
+            <button
+              key={action}
+              className={i === actions.length - 1 ? "primary" : undefined}
+              disabled={busy || (action === "check" && !complete(q, answer))}
+              onClick={(event) => {
+                if (event.detail > 1) return;
+                if (action === "retry") edit(q.type === "short" ? "" : []);
+                else act(action);
+              }}
+            >
+              {labels[action]}
+            </button>
+          ))}
         </div>
       </div>
     </main>

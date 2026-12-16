@@ -322,11 +322,44 @@
   width: 100%;
   margin: 10px 0;
 }
+.exam-room.smart-room {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .smart-room .practice-body {
   max-width: 800px;
   margin: 18px auto;
   gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.practice-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: -3px;
+}
+.practice-scroll .sl-top {
+  margin-bottom: 16px;
+}
+.smart-room .response {
+  flex: none;
+  max-height: 30dvh;
+  overflow: auto;
+  animation-duration: 180ms;
+}
+.smart-room .practice-body > [role="alert"] {
+  margin: 0;
+  max-height: 12dvh;
+  overflow: auto;
 }
 .sl-top > div:first-of-type {
   flex: 1;
@@ -387,8 +420,10 @@
 }
 .smart-room .practice-body > .actions {
   background: var(--surface);
-  position: sticky;
-  bottom: 0;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
   border-radius: 16px;
   border: 1px solid var(--line);
@@ -396,11 +431,20 @@
   z-index: 4;
 }
 .smart-room .actions button {
-  min-height: 48px;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 4px;
+  font-size: clamp(14px, 4vw, 16px);
+  animation: practice-action-in 170ms ease-out;
+  scale: none;
+  touch-action: manipulation;
+}
+@keyframes practice-action-in {
+  from { opacity: 0.55; }
 }
 .smart-room .actions .primary {
-  min-width: 45%;
-  margin-left: auto;
+  grid-column: 2;
   background: #2563eb;
 }
 .response {
@@ -526,8 +570,8 @@
   .chain strong {
     font-size: 0.88rem;
   }
-  .smart-room .actions {
-    flex-wrap: wrap;
+  .practice-scroll .sl-top {
+    margin-bottom: 12px;
   }
   .response {
     padding: 12px;
@@ -571,9 +615,6 @@
   border-radius: 14px;
   font-weight: 600;
   animation: sl-in 0.55s;
-}
-.smart-room .response {
-  scroll-margin-bottom: 90px;
 }
 .smart-room .exam-option:has(input:disabled) {
   cursor: default;
