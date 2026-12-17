@@ -15,7 +15,13 @@ export function need<T>(
   if (!value) throw new HttpError(status, message);
   return value;
 }
-export type Actor = { id: string; role: string; name: string; sid: string };
+export type Actor = {
+  consentRequired?: boolean;
+  id: string;
+  role: string;
+  name: string;
+  sid: string;
+};
 declare global {
   namespace Express {
     interface Request {

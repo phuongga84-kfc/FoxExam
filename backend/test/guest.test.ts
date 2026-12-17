@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -47,11 +48,11 @@ test("guest session, backend timeout, result visibility and attempt limit", asyn
     const guest = request.agent(app),
       path = "/api/exams/" + e._id + "/start";
     const id = (
-        await guest.post(path).send({ guestName: "Khách thử" }).expect(200)
+        await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(200)
       ).body._id,
       run = "/api/attempts/" + id;
     assert.equal(
-      (await guest.post(path).send({ guestName: "Khách thử" }).expect(200)).body
+      (await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(200)).body
         ._id,
       id,
     );
@@ -81,7 +82,7 @@ test("guest session, backend timeout, result visibility and attempt limit", asyn
     assert.equal(saved?.score, 10);
     assert.equal(+saved!.submittedAt!, +saved!.deadline);
     await guest.post(run + "/submit").expect(200);
-    await guest.post(path).send({ guestName: "Khách thử" }).expect(409);
+    await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(409);
   } finally {
     await mongoose.disconnect();
     await db.stop();

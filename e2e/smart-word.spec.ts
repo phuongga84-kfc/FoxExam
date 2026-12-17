@@ -1,9 +1,11 @@
+import { consent } from "./consent";
 import { test, expect, type Page } from "@playwright/test";
 async function login(p: Page, role: string, i: number) {
   const email = role + i + "-smart@example.test",
     password = "fox-test-password";
   const r = await p.request.post("/api/auth/register", {
     data: {
+      consent,
       role,
       email,
       password,

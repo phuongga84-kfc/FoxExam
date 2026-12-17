@@ -1,3 +1,4 @@
+import {PrivacyPanel} from "../legal/Consent";
 import { Themes, ActivityPreference } from "../components/Workspace";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -152,6 +153,7 @@ export function Account() {
         <Themes />
       </section>
       <ActivityPreference />
+      <PrivacyPanel/>
       <div className="profile-grid">
         <section className="panel profile-card">
           <div className="profile-card-title">

@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { test, expect } from "@playwright/test";
 test("thư mục, đề hai phần và khách xem bảng xếp hạng trên điện thoại", async ({
   page,
@@ -10,6 +11,7 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
   await page.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
   await page.getByLabel("Loại tài khoản").selectOption("teacher");
+  await acceptLegal(page);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
   await page.goto("/app/exam");
@@ -61,6 +63,9 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     const start = g.getByRole("button", { name: "Bắt đầu làm bài" });
     await expect(start).toBeDisabled();
     await g.getByLabel("Tên hiển thị").fill("Minh An");
+    await expect(start).toBeDisabled();
+    await acceptLegal(g);
+    await g.screenshot({ path: ".local/legal-shots/guest.png", fullPage: true });
     await start.click();
     await expect(g.locator(".exam-identity")).toHaveText("Minh An");
     await expect(g.locator(".exam-question header strong")).toHaveText([
@@ -71,6 +76,12 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     await g.getByRole("checkbox", { name: "Một", exact: true }).check();
     await g.getByRole("checkbox", { name: "Năm", exact: true }).check();
     await expect(g.getByText("Đã đồng bộ")).toBeVisible();
+    const inProgress = g.url();
+    await g.goto(join!);
+    await expect(start).toBeEnabled();
+    await expect(g.locator(".legal-consent input")).toHaveCount(0);
+    await start.click();
+    await expect(g).toHaveURL(inProgress);
     await g.reload();
     await expect(
       g.getByRole("checkbox", { name: "Năm", exact: true }),

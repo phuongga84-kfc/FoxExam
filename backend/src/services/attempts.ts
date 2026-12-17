@@ -1,3 +1,5 @@
+import { GuestConsent } from "../models/index.js";
+import { consent } from "../validators/domain.js";
 import { validateImages } from "./images.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
@@ -56,7 +58,7 @@ async function availability(examId: string, actor: string, limit: number) {
     .lean();
   const attemptsUsed = last?.ordinal ?? 0;
   const canResume = last?.status === "active" && +last.deadline > Date.now();
-  return { attemptsUsed, canStart: canResume || limit === 0 || attemptsUsed < limit };
+  return { canResume, attemptsUsed, canStart: canResume || limit === 0 || attemptsUsed < limit };
 }
 
 export function attemptInfo(req: Request, res: Response, exam: InstanceType<typeof Exam>) {
@@ -87,6 +89,12 @@ export async function start(req: Request, res: Response, id: string) {
   }
   const ordinal = (last?.ordinal ?? 0) + 1;
   need(e.settings.attemptLimit === 0 || ordinal <= e.settings.attemptLimit, 409, "Đã hết lượt làm bài");
+  need(!req.actor?.consentRequired,428,"Vui lòng xác nhận điều khoản trước khi bắt đầu");
+  if (!req.actor) {
+    const entry = consent.parse(req.body?.consent);
+    const key = {guestId, termsVersion:entry.termsVersion, privacyVersion:entry.privacyVersion};
+    await GuestConsent.updateOne(key,{$setOnInsert:{...entry,guestId,acceptedAt:new Date()}},{upsert:true});
+  }
   const legacy = last && !last.questions[0]?.questionId
     ? await Attempt.findById(last._id).select("questions.text questions.options questions.type").lean()
     : null;
@@ -154,9 +162,7 @@ export async function finish(run: Run): Promise<Run> {
             {
               index,
               status: "pending",
-              queued: run.settings.essayGrading
-                ? run.settings.essayGrading === "gemini"
-                : !!q.essay?.ai,
+              queued: false,
               tries: 0,
               availableAt: new Date(),
               history: [],

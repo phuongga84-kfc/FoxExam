@@ -1,3 +1,4 @@
+import { consent } from "./consent";
 import sharp from "sharp";
 import { test, expect, type Page } from "@playwright/test";
 async function register(page: Page, role: "student" | "teacher", suffix = "") {
@@ -5,6 +6,7 @@ async function register(page: Page, role: "student" | "teacher", suffix = "") {
     password = "fox-test-password";
   const registered = await page.request.post("/api/auth/register", {
     data: {
+      consent,
       role,
       email,
       password,
@@ -55,9 +57,7 @@ test("công thức trong đề tự luận, nộp bài, duyệt và lịch sử"
   await page.getByRole("button", { name: "Tiếp tục" }).click();
   await page.getByLabel("Tên đề thi").fill("Tự luận đại số");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await expect(
-    page.getByRole("radio", { name: "Giáo viên chấm" }),
-  ).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Gemini/ })).toHaveCount(0);
   await page.getByLabel("Ai được phép làm?").selectOption("public");
   const health = await page.request.get("/api/health");
   expect((await health.json()).capabilities.essayQuestions).toBe(true);
@@ -269,7 +269,7 @@ test("công thức trong đề tự luận, nộp bài, duyệt và lịch sử"
   }
 });
 
-test("Gemini tự chốt điểm sau khi nộp, không cần giáo viên duyệt", async ({
+test("Bài tự luận mới cần giáo viên chấm", async ({
   page,
   browser,
   baseURL,
@@ -281,9 +281,9 @@ test("Gemini tự chốt điểm sau khi nộp, không cần giáo viên duyệt
     .getByLabel("Nội dung", { exact: true })
     .fill("Giải thích công thức diện tích hình vuông");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByLabel("Tên đề thi").fill("Tự động chấm");
+  await page.getByLabel("Tên đề thi").fill("Chấm thủ công");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByRole("radio", { name: "Gemini chấm tự động" }).check();
+  await expect(page.getByRole("radio", { name: /Gemini/ })).toHaveCount(0);
   await page.getByLabel("Ai được phép làm?").selectOption("public");
   await page.getByRole("button", { name: "Lưu bản nháp" }).click();
   await page.getByRole("button", { name: "Xuất bản" }).click();
@@ -304,15 +304,8 @@ test("Gemini tự chốt điểm sau khi nộp, không cần giáo viên duyệt
       .fill("Hai cạnh đều bằng a nên diện tích là a².");
     await student.getByRole("button", { name: "Nộp bài", exact: true }).click();
     await student.getByRole("button", { name: "Xác nhận" }).click();
-    await expect(student.getByText("Điểm chính thức")).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(student.getByText(/Gemini đã chấm/)).toContainText(
-      "Đủ ý theo thang điểm",
-    );
-    await expect(
-      student.getByRole("heading", { name: "10 / 10 điểm" }),
-    ).toBeVisible();
+    await expect(student.getByText(/Chờ giáo viên chấm/)).toBeVisible();
+    await expect(student.getByText(/Gemini/)).toHaveCount(0);
   } finally {
     await ctx.close();
   }

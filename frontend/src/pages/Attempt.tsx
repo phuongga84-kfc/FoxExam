@@ -1,6 +1,6 @@
 import { RichText } from "../components/RichText";
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { Clock3 } from "lucide-react";
@@ -74,6 +74,9 @@ export function AttemptPage() {
         }
       },
     });
+  if (axios.isAxiosError(q.error) && q.error.response?.status === 428) {
+    return <Navigate replace to={"/result/" + id} />;
+  }
   if (axios.isAxiosError(q.error) && q.error.response?.status === 404) {
     return (
       <main className="room">
@@ -319,9 +322,9 @@ function Room({ run }: { run: Run }) {
   );
 }
 const gradingLabels = {
-  grading: "Gemini đang chấm bài",
+  grading: "Chờ giáo viên chấm",
   failed:
-    "Gemini chưa chấm được. Giáo viên có thể chạy lại hoặc chấm thủ công.",
+    "Chờ giáo viên chấm.",
   reviewing: "Chờ giáo viên duyệt điểm",
   gemini: "Gemini đã chấm",
   teacher: "Chờ giáo viên chấm",

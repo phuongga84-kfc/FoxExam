@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import {test,expect} from "@playwright/test";
 import JSZip from "jszip";
 test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",async({page,browser})=>{
@@ -8,6 +9,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByLabel("Mật khẩu",{exact:true}).fill("fox-test-password");
  await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
  await page.getByLabel("Loại tài khoản").selectOption("teacher");
+ await acceptLegal(page);
  await page.getByRole("button",{name:"Đăng ký",exact:true}).click();
  await expect(page).toHaveURL(/\/app$/);
  await page.goto("/app/exams/new");
@@ -35,7 +37,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  const ctx=await browser.newContext({baseURL:new URL(page.url()).origin,viewport:{width:390,height:844}});
  try{
  const g=await ctx.newPage();await g.goto(join!);
- await g.getByLabel("Tên hiển thị").fill("An Nguyễn");await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
+ await g.getByLabel("Tên hiển thị").fill("An Nguyễn");await acceptLegal(g);await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
  let release!:()=>void;
  const held=new Promise<void>(resolve=>{release=resolve});
  let checks=0;
@@ -88,7 +90,7 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
  await page.getByLabel("Số lần làm bài").fill("2");
  await page.getByRole("button",{name:"Lưu thay đổi"}).click();
  await page.getByRole("button",{name:"Xuất bản"}).click();await page.getByRole("button",{name:"Xác nhận"}).click();
- await g.goto(join!);await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
+ await g.goto(join!);await acceptLegal(g);await g.getByRole("button",{name:"Bắt đầu làm bài"}).click();
  await g.getByRole("radio",{name:"Hai",exact:true}).check();
  for(const [i,v] of ["Đúng","Sai","Đúng","Sai"].entries())await g.locator(".truth-row").nth(i).getByRole("button",{name:v,exact:true}).click();
  await g.getByLabel("Trả lời ngắn").fill("1/2");await expect(g.getByText("Đã đồng bộ")).toBeVisible();

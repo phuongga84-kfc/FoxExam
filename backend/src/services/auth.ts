@@ -1,3 +1,4 @@
+import { requiresConsent } from "../legalVersions.js";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { randomBytes, createHash } from "node:crypto";
@@ -16,6 +17,7 @@ const cookie = {
   path: "/api/auth",
 };
 export const publicUser = (u: InstanceType<typeof User>) => ({
+  consentRequired: requiresConsent(u.consents),
   id: u._id,
   fullName: u.fullName,
   email: u.email,
@@ -43,7 +45,9 @@ function issue(
   };
 }
 export async function login(res: Response, email: string, password: string) {
-  const u = await User.findOne({ email, status: "active" }).select("+password");
+  const u = await User.findOne({ email, status: "active" }).select(
+    "+password +consents",
+  );
   if (!u || !(await bcrypt.compare(password, u.password)))
     throw new HttpError(401, "Email hoặc mật khẩu chưa đúng");
   const refresh = token(),
@@ -72,7 +76,11 @@ export async function renew(req: Request, res: Response) {
     "Phiên đăng nhập hết hạn",
   );
   const u = need(
-    await User.findOne({ _id: s.userId, status: "active", version: s.version }),
+    await User.findOne({
+      _id: s.userId,
+      status: "active",
+      version: s.version,
+    }).select("+consents"),
     401,
     "Phiên đăng nhập hết hạn",
   );

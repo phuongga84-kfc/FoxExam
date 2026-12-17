@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -54,6 +55,7 @@ test("server authenticates with separate credentials and writes to MONGODB_DATAB
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          consent,
           fullName: "Atlas Test",
           role: "student",
           email: "atlas@example.test",

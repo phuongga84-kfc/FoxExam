@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { checkTheme } from "./theme";
 import { test, expect } from "@playwright/test";
 test("giáo viên tạo đề và học sinh thi trên thiết bị di động", async ({
@@ -19,6 +20,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await page.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
   await page.getByLabel("Loại tài khoản").selectOption("teacher");
+  await acceptLegal(page);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
   await checkTheme(page, ".metrics article");
@@ -100,6 +102,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
     .getByLabel("Mật khẩu", { exact: true })
     .fill("fox-test-password");
   await learner.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
+  await acceptLegal(learner);
   await learner.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(
     learner.getByRole("heading", { name: "Tổng quan" }),

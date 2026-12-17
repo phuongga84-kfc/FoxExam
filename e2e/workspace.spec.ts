@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { expect, test } from "@playwright/test";
 test("Không gian giáo viên thích ứng với thiết bị và giao diện", async ({
   page,
@@ -11,6 +12,7 @@ test("Không gian giáo viên thích ứng với thiết bị và giao diện", 
   await page.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
   await page.getByLabel("Loại tài khoản").selectOption("teacher");
+  await acceptLegal(page);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page.locator(".metrics")).toBeVisible();
   await page.keyboard.press("Control+k");

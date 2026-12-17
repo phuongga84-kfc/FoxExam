@@ -366,12 +366,6 @@ function ReviewCard({
             </button>
           </>
         )}
-        {r.status === "failed" && (
-          <p>
-            {r.error}{" "}
-            <button onClick={() => change("retry")}>Chấm AI lại</button>
-          </p>
-        )}
       </div>
       <div className="grade-controls">
         <h3>Thang điểm · {r.question.points}</h3>

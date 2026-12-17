@@ -1,4 +1,4 @@
-import {processEssay} from "./services/essays.js";
+import { processEssay } from "./services/essays.js";
 import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { app } from "./app.js";
@@ -23,6 +23,7 @@ try {
   process.exit(1);
 }
 await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+await processEssay();
 const server = app.listen(env.PORT, () =>
   console.log("FoxExam API listening on " + env.PORT),
 );
@@ -39,15 +40,9 @@ const timer = setInterval(async () => {
     busy = false;
   }
 }, 15000);
-let grading=false;
-const worker=setInterval(async()=>{
- if(grading)return;
- grading=true;
- try {await processEssay()} catch {console.error("Không thể xử lý hàng đợi tự luận")} finally {grading=false}
-},3000);
 function shutdown() {
   clearInterval(timer);
-  clearInterval(worker);
+
   server.close(() => void mongoose.disconnect());
 }
 process.on("SIGTERM", shutdown);

@@ -633,16 +633,6 @@ code {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
-  .side {
-    display: none;
-  }
-  .side.visible {
-    display: flex;
-    position: fixed;
-    z-index: 10;
-    width: min(290px, 90vw);
-    box-shadow: 0 0 0 100vmax #0005;
-  }
   .mobile {
     display: inline-flex;
   }

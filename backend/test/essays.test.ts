@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -29,6 +30,7 @@ async function account(role: "student" | "teacher", name: string) {
   await request(app)
     .post("/api/auth/register")
     .send({
+      consent,
       ...credentials,
       confirmPassword: credentials.password,
       role,
@@ -39,7 +41,7 @@ async function account(role: "student" | "teacher", name: string) {
     await request(app).post("/api/auth/login").send(credentials).expect(200)
   ).body.accessToken as string;
 }
-test("essay submission, protected images, background failure and retry, publication and history", async () => {
+test("essay submission, protected images, manual migration and retry prevention, publication and history", async () => {
   const teacher = await account("teacher", "reviewer"),
     student = await account("student", "writer"),
     stranger = await account("student", "observer"),
@@ -186,181 +188,137 @@ test("essay submission, protected images, background failure and retry, publicat
   const review = "/api/essays/" + run;
   await request(app).get(review).set(auth(otherTeacher)).expect(404);
   await request(app).get(review).set(auth(student)).expect(403);
-  const { processEssay } = await import("../src/services/essays.js"),
-    { validateSuggestion } = await import("../src/services/gemini.js");
-  const previous = [process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL];
-  delete process.env.GEMINI_API_KEY;
-  try {
-    await processEssay();
-    let detail = (await request(app).get(review).set(auth(teacher))).body;
-    assert.equal(detail.essays[0].status, "failed");
+  const { Attempt } = await import("../src/models/index.js");
+  const detail = (await request(app).get(review).set(auth(teacher)).expect(200))
+    .body;
+  assert.equal(detail.essays[0].status, "pending");
+  assert.equal(detail.essays[0].queued, false);
+  await request(app)
+    .patch(review)
+    .set(auth(teacher))
+    .send({ index: 0, revision: detail.revision, action: "retry" })
+    .expect(400);
+  const pending = (
     await request(app)
-      .patch(review)
-      .set(auth(teacher))
-      .send({ index: 0, revision: detail.revision, action: "retry" })
-      .expect(200);
-    process.env.GEMINI_API_KEY = "fixture";
-    process.env.GEMINI_MODEL = "fixture";
-    await processEssay(async () => {
-      throw Error("timeout");
-    });
-    const { Attempt } = await import("../src/models/index.js");
-    await Attempt.updateOne(
-      { _id: run },
-      { $set: { "essays.0.availableAt": new Date(0) } },
-    );
-    let calls = 0;
-    const evaluate: Parameters<typeof processEssay>[0] = async (
-      q,
-      _answer,
-      images,
-    ) => {
-      calls++;
-      assert.equal(images!.length, 2);
-      const suggestion = {
-        score: 3,
-        maxScore: 4,
-        criteria: [
-          { name: "Lập luận", score: 3, maxScore: 4, comment: "Hợp lý" },
-        ],
-        feedback: "Có lập luận",
-        strengths: [],
-        weaknesses: [],
-        suggestions: [],
-        confidence: 0.8,
-      };
-      assert.throws(() => validateSuggestion({ ...suggestion, score: 5 }, q));
-      assert.throws(() => validateSuggestion({ ...suggestion, score: 2 }, q));
-      return validateSuggestion(suggestion, q);
-    };
-    await Promise.all([processEssay(evaluate), processEssay(evaluate)]);
-    assert.equal(calls, 1);
-    detail = (await request(app).get(review).set(auth(teacher))).body;
-    assert.equal(detail.essays[0].status, "ai_graded");
-    const pending = (
-      await request(app)
-        .get(path + "/result")
-        .set(auth(student))
-    ).body;
-    assert.equal(pending.score, undefined);
-    assert.equal(pending.questions[0].essay, undefined);
-    assert.equal(pending.questions[0].correct, undefined);
-    assert.doesNotMatch(JSON.stringify(pending), /private sample|rubric/);
-    assert.ok(!JSON.stringify(pending).includes("suggestion"));
-    await request(app)
-      .patch(review)
-      .set(auth(teacher))
-      .send({
-        index: 0,
-        revision: detail.revision,
-        action: "finalize",
-        score: 5,
-        feedback: "",
-      })
-      .expect(400);
-    const final = {
+      .get(path + "/result")
+      .set(auth(student))
+  ).body;
+  assert.equal(pending.score, undefined);
+  assert.equal(pending.questions[0].essay, undefined);
+  assert.equal(pending.questions[0].correct, undefined);
+  assert.doesNotMatch(JSON.stringify(pending), /private sample|rubric/);
+  assert.ok(!JSON.stringify(pending).includes("suggestion"));
+  await request(app)
+    .patch(review)
+    .set(auth(teacher))
+    .send({
       index: 0,
       revision: detail.revision,
       action: "finalize",
-      score: 3.5,
-      feedback: "Điểm đã duyệt",
-    };
-    await request(app).patch(review).set(auth(teacher)).send(final).expect(200);
-    await request(app).patch(review).set(auth(teacher)).send(final).expect(409);
-    const result = (
-      await request(app)
-        .get(path + "/result")
-        .set(auth(student))
-    ).body;
-    assert.equal(result.score, 7);
-    assert.doesNotMatch(
-      JSON.stringify(result),
-      /private sample|rubric|suggestion/,
-    );
-    assert.equal(result.essays[0].teacherFeedback, final.feedback);
-    assert.equal(
-      (await request(app).get("/api/attempts/history").set(auth(student))).body
-        .items[0].score,
-      7,
-    );
-    assert.equal(
-      (await request(app).get("/api/attempts/history").set(auth(stranger))).body
-        .total,
-      0,
-    );
+      score: 5,
+      feedback: "",
+    })
+    .expect(400);
+  const final = {
+    index: 0,
+    revision: detail.revision,
+    action: "finalize",
+    score: 3.5,
+    feedback: "Điểm đã duyệt",
+  };
+  await request(app).patch(review).set(auth(teacher)).send(final).expect(200);
+  await request(app).patch(review).set(auth(teacher)).send(final).expect(409);
+  const result = (
     await request(app)
-      .post("/api/bookmarks/" + run)
+      .get(path + "/result")
       .set(auth(student))
-      .send({ index: 1 })
-      .expect(200);
-    const notebook = (
-      await request(app).get("/api/bookmarks").set(auth(student)).expect(200)
-    ).body;
-    assert.equal(notebook.total, 1);
-    assert.equal(notebook.items[0].explanation, undefined);
-    assert.equal(
-      (
-        await request(app)
-          .get("/api/statistics/student/topics")
-          .set(auth(student))
-      ).body.topics[0].hits,
-      0,
-    );
-    await Attempt.updateOne(
-      { _id: run },
-      {
-        $set: {
-          "settings.showScore": false,
-          "settings.showCorrect": false,
-          "settings.allowReview": false,
-        },
-      },
-    );
-    const hidden = (
-      await request(app)
-        .get(path + "/result")
-        .set(auth(student))
-        .expect(200)
-    ).body;
-    assert.equal(hidden.score, undefined);
-    assert.equal(hidden.questions, undefined);
-    assert.equal(hidden.objectivePoints, undefined);
-    assert.equal(hidden.essays[0].teacherScore, undefined);
-    assert.equal(hidden.essays[0].teacherFeedback, undefined);
-    const closed = (await request(app).get(path).set(auth(student)).expect(200))
-      .body;
-    assert.deepEqual(closed.questions, []);
-    assert.deepEqual(closed.answers, []);
-    const history = (
-      await request(app)
-        .get("/api/attempts/history?sort=score")
-        .set(auth(student))
-        .expect(200)
-    ).body;
-    assert.equal(history.items[0].score, undefined);
-    const insights = (
+  ).body;
+  assert.equal(result.score, 7);
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /private sample|rubric|suggestion/,
+  );
+  assert.equal(result.essays[0].teacherFeedback, final.feedback);
+  assert.equal(
+    (await request(app).get("/api/attempts/history").set(auth(student))).body
+      .items[0].score,
+    7,
+  );
+  assert.equal(
+    (await request(app).get("/api/attempts/history").set(auth(stranger))).body
+      .total,
+    0,
+  );
+  await request(app)
+    .post("/api/bookmarks/" + run)
+    .set(auth(student))
+    .send({ index: 1 })
+    .expect(200);
+  const notebook = (
+    await request(app).get("/api/bookmarks").set(auth(student)).expect(200)
+  ).body;
+  assert.equal(notebook.total, 1);
+  assert.equal(notebook.items[0].explanation, undefined);
+  assert.equal(
+    (
       await request(app)
         .get("/api/statistics/student/topics")
         .set(auth(student))
-        .expect(200)
-    ).body;
-    assert.deepEqual(insights.trend, []);
-    assert.deepEqual(insights.topics, []);
-    assert.equal(
-      (await request(app).get("/api/bookmarks").set(auth(student)).expect(200))
-        .body.total,
-      0,
-    );
-    await checkParallelGrading(run, teacher);
-  } finally {
-    ["GEMINI_API_KEY", "GEMINI_MODEL"].forEach((k, i) => {
-      if (previous[i] === undefined) delete process.env[k];
-      else process.env[k] = previous[i];
-    });
-  }
+    ).body.topics[0].hits,
+    0,
+  );
+  await Attempt.updateOne(
+    { _id: run },
+    {
+      $set: {
+        "settings.showScore": false,
+        "settings.showCorrect": false,
+        "settings.allowReview": false,
+      },
+    },
+  );
+  const hidden = (
+    await request(app)
+      .get(path + "/result")
+      .set(auth(student))
+      .expect(200)
+  ).body;
+  assert.equal(hidden.score, undefined);
+  assert.equal(hidden.questions, undefined);
+  assert.equal(hidden.objectivePoints, undefined);
+  assert.equal(hidden.essays[0].teacherScore, undefined);
+  assert.equal(hidden.essays[0].teacherFeedback, undefined);
+  const closed = (await request(app).get(path).set(auth(student)).expect(200))
+    .body;
+  assert.deepEqual(closed.questions, []);
+  assert.deepEqual(closed.answers, []);
+  const history = (
+    await request(app)
+      .get("/api/attempts/history?sort=score")
+      .set(auth(student))
+      .expect(200)
+  ).body;
+  assert.equal(history.items[0].score, undefined);
+  const insights = (
+    await request(app)
+      .get("/api/statistics/student/topics")
+      .set(auth(student))
+      .expect(200)
+  ).body;
+  assert.deepEqual(insights.trend, []);
+  assert.deepEqual(insights.topics, []);
+  assert.equal(
+    (await request(app).get("/api/bookmarks").set(auth(student)).expect(200))
+      .body.total,
+    0,
+  );
+  await checkMigration(run, teacher);
+  const saved = await Attempt.findById(run);
+  assert.equal(saved!.score, 7);
+  assert.equal(saved!.essays![0].teacherFeedback, final.feedback);
 });
 
-async function checkParallelGrading(run: string, teacher: string) {
+async function checkMigration(run: string, teacher: string) {
   const { Attempt } = await import("../src/models/index.js");
   const { processEssay } = await import("../src/services/essays.js");
   const { finish, result } = await import("../src/services/attempts.js");
@@ -384,20 +342,54 @@ async function checkParallelGrading(run: string, teacher: string) {
   const manual = await create(2, "teacher");
   assert.ok(manual.essays!.every((e) => !e.queued));
   const auto = await create(3, "gemini");
-  const mark: Parameters<typeof processEssay>[0] = async (q, a) => {
-    const score = a === "a" ? 2 : 4;
-    return {
-      score,
-      maxScore: 4,
-      criteria: [{ name: "Lập luận", score, maxScore: 4, comment: "Đạt" }],
-      feedback: "Đã chấm",
-      strengths: [],
-      weaknesses: [],
-      suggestions: [],
-      confidence: 1,
-    };
-  };
-  await Promise.all([processEssay(mark), processEssay(mark)]);
+  assert.ok(auto.essays!.every((e) => !e.queued && e.status === "pending"));
+  const at = new Date();
+  const finalized = [2, 4].map((score, index) => ({
+    index,
+    status: "finalized",
+    queued: false,
+    tries: 1,
+    gradedBy: "gemini",
+    finalizedAt: at,
+    finalScore: score,
+    history: [{ score, feedback: "Đã chấm", by: "gemini", at }],
+  }));
+  await Attempt.updateOne(
+    { _id: auto._id },
+    { $set: { essays: finalized, score: 7.5 } },
+  );
+  for (const status of ["pending", "failed", "grading"]) {
+    await Attempt.updateOne(
+      { _id: manual._id },
+      {
+        $set: {
+          essays: [
+            finalized[0],
+            {
+              ...manual.essays![1],
+              status,
+              queued: status !== "failed",
+              lease: "old",
+              error: "timeout",
+            },
+          ],
+        },
+      },
+    );
+    await Promise.all([processEssay(), processEssay()]);
+    const migrated = (await Attempt.findById(manual._id))!;
+    assert.deepEqual(migrated.essays![0], finalized[0]);
+    const waiting = migrated.essays![1];
+    assert.equal(waiting.status, "pending");
+    assert.equal(waiting.queued, false);
+    assert.equal(waiting.lease, undefined);
+    assert.equal(waiting.error, undefined);
+    await processEssay();
+    assert.equal(
+      (await Attempt.findById(manual._id))!.revision,
+      migrated.revision,
+    );
+  }
   const graded = (await Attempt.findById(auto._id))!;
   assert.equal(graded.score, 7.5);
   assert.ok(

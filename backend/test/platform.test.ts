@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -29,6 +30,7 @@ async function account(role: "student" | "teacher", name: string) {
   await request(app)
     .post("/api/auth/register")
     .send({
+      consent,
       ...credentials,
       confirmPassword: credentials.password,
       role,
@@ -224,7 +226,7 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     .expect(200);
   await request(app)
     .post(path + "/start")
-    .send({ guestName: "Khách thử" })
+    .send({ consent, guestName: "Khách thử" })
     .expect(403);
   await request(app)
     .post(path + "/start")
@@ -441,14 +443,14 @@ test("folder ownership, public sections, independent guest identities and rankin
     second = request.agent(app);
   await guest
     .post(path + "/start")
-    .send({ guestName: " " })
+    .send({ consent, guestName: " " })
     .expect(400);
   await api.get(board).expect(403);
   async function take(agent: typeof guest, name: string, perfect: boolean) {
     const id = (
         await agent
           .post(path + "/start")
-          .send({ guestName: name })
+          .send({ consent, guestName: name })
           .expect(200)
       ).body._id,
       attempt = "/api/attempts/" + id;
@@ -477,7 +479,7 @@ test("folder ownership, public sections, independent guest identities and rankin
   await take(second, "An An", true);
   await guest
     .post(path + "/start")
-    .send({ guestName: "Tên khác" })
+    .send({ consent, guestName: "Tên khác" })
     .expect(409);
   const result = (await guest.get(board).expect(200)).body;
   assert.equal(result.total, 2);
@@ -573,7 +575,7 @@ test("mixed answers, private keys, trash and restore with original history", asy
       (
         await g
           .post(path + "/start")
-          .send({ guestName: "Thí sinh" })
+          .send({ consent, guestName: "Thí sinh" })
           .expect(200)
       ).body._id;
   const view = (await g.get(run).expect(200)).body;
@@ -594,7 +596,7 @@ test("mixed answers, private keys, trash and restore with original history", asy
   await request(app).delete(path).auth(teacher, { type: "bearer" }).expect(200);
   await request(app)
     .post(path + "/start")
-    .send({ guestName: "Guest two" })
+    .send({ consent, guestName: "Guest two" })
     .expect(404);
   await request(app)
     .post(path + "/publish")
@@ -651,6 +653,7 @@ test("registration email, profile lock, one-time codes, links and password recov
   const register = await request(app)
     .post("/api/auth/register")
     .send({
+      consent,
       email,
       password,
       confirmPassword: password,

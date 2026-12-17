@@ -1,3 +1,5 @@
+import { ConsentGate } from "./legal/Consent";
+
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -13,6 +15,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { cache, refresh, session } from "./services/api";
 import { Toast, State } from "./components/ui";
 import { Shell, Guard } from "./layouts/Shell";
+const LegalPage = lazy(() => import("./legal/LegalPage"));
 const Landing = lazy(() =>
   import("./pages/Public").then((m) => ({ default: m.Landing })),
 );
@@ -76,7 +79,8 @@ const ForgotPassword = lazy(() =>
 import "./styles.css";
 import "./workspace.css";
 import "./phase2.css";
-await refresh().catch(() => {});
+if (!/^\/(privacy|terms)\/?$/.test(location.pathname))
+  await refresh().catch(() => {});
 function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
@@ -97,30 +101,34 @@ const router = createBrowserRouter(
       <Route path="/register" element={<Auth key="register" registering />} />
       <Route path="/verify-email" element={<Verify />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/join/:code?" element={<Join />} />
       <Route path="/attempt/:id" element={<AttemptPage />} />
-      <Route path="/result/:id" element={<ResultPage />} />
-      <Route path="/app" element={<Shell />}>
-        <Route index element={<Dashboard />} />
-        <Route path="classes" element={<Classes />} />
-        <Route path="classes/:id" element={<ClassDetail />} />
-        <Route path="exam" element={<Navigate to="/app/exams" replace />} />
-        <Route path="exams" element={<Exams />} />
-        <Route path="exams/:id" element={<ExamDetail />} />
-        <Route path="results" element={<Results />} />
-        <Route element={<StudentGuard />}>
-          <Route path="smart" element={<Smart />} />
-          <Route path="history" element={<History />} />
-          <Route path="analytics" element={<Analytics />} />
-          <Route path="bookmarks" element={<Notebook />} />
-        </Route>
-        <Route path="account" element={<Account />} />
-        <Route element={<Guard />}>
-          <Route path="essays" element={<Essays />} />
-          <Route path="essays/:id" element={<EssayDetail />} />
-          <Route path="exams/new" element={<Editor />} />
-          <Route path="exams/:id/edit" element={<Editor />} />
-          <Route path="statistics" element={<Dashboard stats />} />
+      <Route path="/terms" element={<LegalPage kind="terms" />} />
+      <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+      <Route element={<ConsentGate />}>
+        <Route path="/join/:code?" element={<Join />} />
+        <Route path="/result/:id" element={<ResultPage />} />
+        <Route path="/app" element={<Shell />}>
+          <Route index element={<Dashboard />} />
+          <Route path="classes" element={<Classes />} />
+          <Route path="classes/:id" element={<ClassDetail />} />
+          <Route path="exam" element={<Navigate to="/app/exams" replace />} />
+          <Route path="exams" element={<Exams />} />
+          <Route path="exams/:id" element={<ExamDetail />} />
+          <Route path="results" element={<Results />} />
+          <Route element={<StudentGuard />}>
+            <Route path="smart" element={<Smart />} />
+            <Route path="history" element={<History />} />
+            <Route path="analytics" element={<Analytics />} />
+            <Route path="bookmarks" element={<Notebook />} />
+          </Route>
+          <Route path="account" element={<Account />} />
+          <Route element={<Guard />}>
+            <Route path="essays" element={<Essays />} />
+            <Route path="essays/:id" element={<EssayDetail />} />
+            <Route path="exams/new" element={<Editor />} />
+            <Route path="exams/:id/edit" element={<Editor />} />
+            <Route path="statistics" element={<Dashboard stats />} />
+          </Route>
         </Route>
       </Route>
       <Route

@@ -1,7 +1,7 @@
 import { activitySettings, Finder, Themes } from "../components/Workspace";
 import { PanelLeft, ChevronRight, Layers3, SunMoon } from "lucide-react";
 import { useLocation } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -329,7 +329,9 @@ export function Shell() {
           </div>
         </header>
         <main className="content" key={pathname}>
-          <Outlet />
+          <Suspense fallback={<State loading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

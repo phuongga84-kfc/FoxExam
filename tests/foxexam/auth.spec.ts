@@ -1,3 +1,4 @@
+import { acceptLegal } from "../../e2e/consent";
 import { test, expect, button, field, response } from "./fixture";
 import { randomUUID } from "node:crypto";
 test("Xác minh, đổi và khôi phục mật khẩu bằng hộp thư nội bộ", async ({
@@ -47,6 +48,7 @@ test("Xác minh, đổi và khôi phục mật khẩu bằng hộp thư nội b�
   await other.goto("/register");
   await field(other, "Họ và tên").fill(name);
   await field(other, "Email").fill("invalid");
+  await acceptLegal(other);
   await button(other, "Đăng ký").click();
   expect(
     await field(other, "Email").evaluate(

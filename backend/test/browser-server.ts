@@ -32,26 +32,7 @@ const server = app.listen(
   Number(process.env.FOX_E2E_API_PORT || 4191),
   "127.0.0.1",
 );
-// Exercise the production queue against the disposable test database only.
-const { processEssay } = await import("../src/services/essays.js");
-const worker = setInterval(async () => {
-  await processEssay(async (question) => ({
-    score: question.points,
-    maxScore: question.points,
-    criteria: question.essay!.rubric.map((c) => ({
-      ...c,
-      score: c.maxScore,
-      comment: "Đạt",
-    })),
-    feedback: "Đủ ý theo thang điểm",
-    strengths: [],
-    weaknesses: [],
-    suggestions: [],
-    confidence: 1,
-  }));
-}, 1000);
 async function close() {
-  clearInterval(worker);
   server.close();
   await mongoose.disconnect();
   await db.stop();

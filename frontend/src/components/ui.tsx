@@ -3,9 +3,9 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Layers, ChevronLeft, ChevronRight } from "lucide-react";
 import { message, notice } from "../services/api";
-export function Logo() {
+export function Logo({reload=false}:{reload?:boolean}={}) {
   return (
-    <Link to="/" className="brand">
+    <Link reloadDocument={reload} to="/" className="brand">
       <img src={foxLogo} width="35" height="35" alt="" />
       Fox<span>Exam</span>
     </Link>

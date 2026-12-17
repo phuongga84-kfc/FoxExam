@@ -1,3 +1,4 @@
+import { acceptLegal, consent } from "../../e2e/consent";
 import { test, expect, chromium, type Page } from "@playwright/test";
 import { writeFileSync, appendFileSync, mkdirSync } from "node:fs";
 import { randomInt } from "node:crypto";
@@ -44,6 +45,7 @@ async function login(p: Page, n: number) {
     password = "fox-test-password";
   const reg = await p.request.post("/api/auth/register", {
     data: {
+      consent,
       email,
       password,
       confirmPassword: password,
@@ -148,6 +150,7 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
         (r) => /\/api\/attempts\/[^/?]+$/.test(r.url()) && r.status() === 200,
         { timeout: 20000 },
       );
+      if (!n) await acceptLegal(p);
       await button(p, "Bắt đầu làm bài").click();
       const run = await (await load).json(),
         qs: any[] = run.questions;
@@ -352,6 +355,7 @@ for (const [mixQ, mixA] of [
       const load = p.waitForResponse(
         (r) => /\/api\/attempts\/[^/?]+$/.test(r.url()) && r.ok(),
       );
+      await acceptLegal(p);
       await button(p, "Bắt đầu làm bài").click();
       const run = await (await load).json(),
         dom = await read(p);
@@ -411,6 +415,7 @@ test("practice student and guest twice", async ({ page, browser, baseURL }) => {
             { timeout: 15000 },
           );
         const pending = load();
+        if (!n) await acceptLegal(p);
         await button(p, "Bắt đầu làm bài").click();
         const run = await (await pending).json(),
           qs: any[] = run.questions;

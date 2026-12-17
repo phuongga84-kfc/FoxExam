@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -37,6 +38,7 @@ async function account(name: string, role: "student" | "teacher") {
   await request(app)
     .post("/api/auth/register")
     .send({
+      consent,
       ...credentials,
       confirmPassword: credentials.password,
       role,
@@ -184,7 +186,7 @@ async function publish(
   return (await teacher.get(examPath(exam)).expect(200)).body;
 }
 const start = (exam: Exam, client = students[0]) =>
-  client.post(examPath(exam) + "/start").send({ guestName: "Khách thử" });
+  client.post(examPath(exam) + "/start").send({ consent, guestName: "Khách thử" });
 async function begin(exam: Exam, client = students[0]): Promise<string> {
   return (await start(exam, client).expect(200)).body._id;
 }
@@ -700,6 +702,7 @@ for (const size of [5, 10, 20]) {
       while (students.length < size) {
         const email = "load" + students.length + "@example.org";
         await User.create({
+          consents: [{ ...consent, acceptedAt: new Date() }],
           email,
           role: "student",
           fullName: "Load " + students.length,

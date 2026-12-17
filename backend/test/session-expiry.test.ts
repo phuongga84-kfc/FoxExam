@@ -1,3 +1,4 @@
+import { consent } from "./consent.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -30,6 +31,7 @@ test("Hồ sơ giữ nguyên vai trò và phiên hết hạn yêu cầu đăng n
   await client
     .post("/api/auth/register")
     .send({
+      consent,
       fullName: label,
       role: "student",
       email,

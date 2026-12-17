@@ -1,3 +1,4 @@
+import * as legal from "../middlewares/legal.js";
 import smart from "./smart.js";
 import { word } from "../word/routes.js";
 import * as drafts from "../controllers/drafts.js";
@@ -33,6 +34,11 @@ api.use(identify);
 const user = authorize(),
   teacher = authorize("teacher"),
   student = authorize("student");
+api.get("/auth/me", user, auth.me);
+api.get("/legal/history",user,legal.history);
+api.get("/legal/ongoing",user,legal.ongoing);
+api.post("/legal/accept",user,legal.accept);
+api.use(legal.enforce);
 api.use("/smart",student,smart);
 api.use("/word-imports",teacher,word);
 api.get("/attempts/history",student,learning.history);
@@ -47,7 +53,7 @@ api.get("/essays",teacher,essays.list);
 api.get("/essays/:id",teacher,essays.detail);
 api.put("/essays/:id/:index/feedback-draft",teacher,essays.saveFeedbackDraft);
 api.patch("/essays/:id",teacher,essays.change);
-api.get("/auth/me", user, auth.me);
+
 api.get("/users/profile", user, auth.me);
 api.post("/users/resend-verification", limit, user, auth.resend);
 api.post("/users/confirm-email-change", limit, user, auth.confirmChange);

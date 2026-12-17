@@ -13,6 +13,7 @@ import { sendChallenge, consumeChallenge } from "../services/email-actions.js";
 export const register = action(async (req, res) => {
   const v = registration.parse(req.body);
   const u = await User.create({
+    consents:[{...v.consent,acceptedAt:new Date()}],
     fullName: v.fullName,
     email: v.email,
     role: v.role,
@@ -34,14 +35,14 @@ export const login = action(async (req, res) => {
 export const refresh = action(auth.renew),
   logout = action(auth.logout);
 export const me = action(async (req) =>
-  auth.publicUser(need(await User.findById(actor(req).id))),
+  auth.publicUser(need(await User.findById(actor(req).id).select("+consents"))),
 );
 export const profile = action(async (req) => {
   const v = z
     .object({ email: email.optional(), fullName: fullName.optional() })
     .strict()
     .parse(req.body);
-  const u = need(await User.findById(actor(req).id));
+  const u = need(await User.findById(actor(req).id).select("+consents"));
   need(u.emailVerified, 403, "Hãy xác minh email trước khi sửa hồ sơ.");
   const changing = v.email && v.email !== u.email;
   if (changing) await sendChallenge(u, "change", v.email!);

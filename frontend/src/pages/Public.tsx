@@ -1,3 +1,4 @@
+import { LegalLinks, useConsent } from "../legal/Consent";
 import { AttemptLimit } from "../components/AttemptLimit";
 import { useState } from "react";
 import {
@@ -87,6 +88,7 @@ export function Landing() {
       </main>
       <footer>
         FoxExam <span>Thuộc hệ sinh thái FoxLabs</span>
+        <LegalLinks />
       </footer>
     </div>
   );
@@ -119,6 +121,7 @@ function JoinCode() {
   );
 }
 export function Join() {
+  const legal = useConsent();
   const { code } = useParams();
   const [saved, remember] = useState(
       () => localStorage.getItem("fox-guest-name") || "",
@@ -153,11 +156,18 @@ export function Join() {
                 {q.data.state !== "ongoing" && (
                   <p className="join-availability" role="status">
                     {q.data.state === "ended"
-                      ? "Đề thi đã đóng" + (q.data.endAt ? " lúc " + date(q.data.endAt) : "") + "."
-                      : "Đề thi chưa mở" + (q.data.startAt ? ". Thời gian mở đề: " + date(q.data.startAt) : "") + "."}
+                      ? "Đề thi đã đóng" +
+                        (q.data.endAt ? " lúc " + date(q.data.endAt) : "") +
+                        "."
+                      : "Đề thi chưa mở" +
+                        (q.data.startAt
+                          ? ". Thời gian mở đề: " + date(q.data.startAt)
+                          : "") +
+                        "."}
                   </p>
                 )}
-                {q.data.state === "ongoing" && !u &&
+                {q.data.state === "ongoing" &&
+                  !u &&
                   q.data.settings.allowGuest &&
                   (editing ? (
                     <label>
@@ -174,21 +184,39 @@ export function Join() {
                       <button onClick={() => edit(true)}>Đổi tên</button>
                     </p>
                   ))}
-                {q.data.state !== "ongoing" ? null : !u && !q.data.settings.allowGuest ? (
+                {!u &&
+                  q.data.state === "ongoing" &&
+                  q.data.settings.allowGuest &&
+                  q.data.canStart &&
+                  !q.data.canResume &&
+                  legal.controls}
+                {q.data.state !== "ongoing" ? null : !u &&
+                  !q.data.settings.allowGuest ? (
                   <Link className="primary" to={"/login?code=" + code}>
                     Đăng nhập để thi
                   </Link>
                 ) : (
                   <button
                     className="primary"
-                    disabled={starting || q.data.canStart === false || (!u && guestName.trim().length < 2)}
+                    disabled={
+                      starting ||
+                      q.data.canStart === false ||
+                      (!u &&
+                        (guestName.trim().length < 2 ||
+                          (!q.data.canResume && !legal.valid)))
+                    }
                     onClick={async () => {
                       start(true);
                       try {
-                        await task(async () => {
+                        const started = await task(async () => {
                           const r = await api.post(
                             "/exams/" + q.data._id + "/start",
-                            u ? {} : { guestName: guestName.trim() },
+                            u
+                              ? {}
+                              : {
+                                  guestName: guestName.trim(),
+                                  consent: legal.consent,
+                                },
                           );
                           if (!u) {
                             remember(guestName.trim());
@@ -199,12 +227,15 @@ export function Join() {
                           }
                           nav("/attempt/" + r.data._id);
                         }, "");
+                        if (!started && q.data.canResume) await q.refetch();
                       } finally {
                         start(false);
                       }
                     }}
                   >
-                    {q.data.canStart === false ? "Đã hết lượt làm bài" : "Bắt đầu làm bài"}
+                    {q.data.canStart === false
+                      ? "Đã hết lượt làm bài"
+                      : "Bắt đầu làm bài"}
                   </button>
                 )}
               </>
@@ -226,6 +257,7 @@ export function Auth({ registering = false }: { registering?: boolean }) {
   const nav = useNavigate(),
     [params] = useSearchParams(),
     [error, set] = useState("");
+  const legal = useConsent();
   const schema = base.superRefine((v, c) => {
     if (
       registering &&
@@ -251,8 +283,15 @@ export function Auth({ registering = false }: { registering?: boolean }) {
         onSubmit={f.handleSubmit(async (v) => {
           try {
             if (registering) {
-              const { data } = await api.post("/auth/register", v);
-              toast(data.verificationSent ? "Đã tạo tài khoản. Kiểm tra email để xác minh." : "Đã tạo tài khoản. Bạn có thể gửi lại thư xác minh trong Tài khoản.");
+              const { data } = await api.post("/auth/register", {
+                ...v,
+                consent: legal.consent,
+              });
+              toast(
+                data.verificationSent
+                  ? "Đã tạo tài khoản. Kiểm tra email để xác minh."
+                  : "Đã tạo tài khoản. Bạn có thể gửi lại thư xác minh trong Tài khoản.",
+              );
             }
             const { data } = await api.post("/auth/login", {
               email: v.email,
@@ -305,13 +344,18 @@ export function Auth({ registering = false }: { registering?: boolean }) {
             </label>
           </>
         )}
+        {registering ? legal.controls : <LegalLinks />}
         {Object.values(f.formState.errors).map((e) => (
           <p role="alert" key={e.message}>
             {e.message}
           </p>
         ))}
         {error && <p role="alert">{error}</p>}
-        {!registering && <Link className="forgot-link" to="/forgot-password">Quên mật khẩu?</Link>}
+        {!registering && (
+          <Link className="forgot-link" to="/forgot-password">
+            Quên mật khẩu?
+          </Link>
+        )}
         <button className="primary" disabled={f.formState.isSubmitting}>
           {registering ? "Đăng ký" : "Đăng nhập"}
         </button>

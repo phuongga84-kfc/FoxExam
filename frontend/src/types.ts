@@ -1,4 +1,5 @@
 export type User = {
+  consentRequired?:boolean;
   id: string;
   fullName: string;
   email: string;
@@ -45,7 +46,7 @@ export type SectionView = {
   restartNumbers?: boolean;
 };
 export type Exam = {
-  attemptsUsed?:number; canStart?:boolean;
+  canResume?:boolean; attemptsUsed?:number; canStart?:boolean;
   createdAt?: string;
   hasEssay?:boolean; pending?:number;
   _id: string;

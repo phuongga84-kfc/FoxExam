@@ -1,3 +1,4 @@
+import { requiresConsent } from "../legalVersions.js";
 import type { RequestHandler } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env.js";
@@ -38,11 +39,21 @@ export const identify: RequestHandler = async (req, _res, next) => {
     "Phiên đăng nhập đã kết thúc",
   );
   const u = need(
-    await User.findOne({ _id: s.userId, version: s.version, status: "active" }),
+    await User.findOne({
+      _id: s.userId,
+      version: s.version,
+      status: "active",
+    }).select("+consents"),
     401,
     "Tài khoản không khả dụng",
   );
-  req.actor = { id: u._id, role: u.role, name: u.fullName, sid: s._id };
+  req.actor = {
+    consentRequired: requiresConsent(u.consents),
+    id: u._id,
+    role: u.role,
+    name: u.fullName,
+    sid: s._id,
+  };
   next();
 };
 export const authorize =

@@ -8,11 +8,19 @@ const emailChallenge = new Schema({
   email: String, tokenHash: String, codeHash: String, expiresAt: Date,
   sentAt: Date, attempts: Number, version: Number,
 }, { _id: false });
+const consentFields = {
+  adult:{type:Boolean, required:true}, terms:{type:Boolean,required:true}, privacy:{type:Boolean,required:true},
+  termsVersion:text, privacyVersion:text, acceptedAt:{type:Date,required:true},
+} as const;
+const guestLog = new Schema({guestId:text,...consentFields});
+guestLog.index({guestId:1, termsVersion:1, privacyVersion:1},{unique:true});
+export const GuestConsent = model("GuestConsent", guestLog);
 export const User = model(
   "User",
   new Schema(
     {
       _id: key,
+      consents:{type:[new Schema(consentFields,{_id:false})],select:false,default:undefined},
       fullName: text,
       email: { ...text, unique: true },
       password: { ...text, select: false },

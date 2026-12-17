@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { expect, test } from "@playwright/test";
 test("hồ sơ chưa xác minh vẫn vào được ứng dụng và mở trang quên mật khẩu", async ({
   page,
@@ -8,6 +9,7 @@ test("hồ sơ chưa xác minh vẫn vào được ứng dụng và mở trang q
   await page.getByLabel("Email").fill("profile@example.test");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
+  await acceptLegal(page);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   const avatar = page.getByRole("button", { name: "Menu tài khoản" });

@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 const sizes = [
@@ -22,6 +23,7 @@ async function register(p: Page, role: string) {
   await p.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await p.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
   await p.getByLabel("Loại tài khoản").selectOption(role);
+  await acceptLegal(p);
   await p.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(p).toHaveURL(/\/app$/);
 }
@@ -78,6 +80,7 @@ for (const [width, height] of sizes)
             ),
           ).toBeLessThanOrEqual(0);
         await layout();
+        if (role === "guest") await acceptLegal(p);
         await start.click();
         const cards = p.locator(".exam-question");
         const first = cards.first();
@@ -185,6 +188,7 @@ for (const [width, height] of sizes)
         await expect(p.locator(".result-summary")).toBeVisible();
         await layout();
         await p.getByRole("link", { name: "Làm lại đề", exact: true }).click();
+        if (role === "guest") await acceptLegal(p);
         await start.click();
         await expect(cards).toHaveCount(3);
         expect(p.url()).not.toEqual(attempt);

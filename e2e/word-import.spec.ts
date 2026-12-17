@@ -1,3 +1,4 @@
+import { acceptLegal } from "./consent";
 import { expect, test } from "@playwright/test";
 import { importWordPaper } from "../frontend/src/components/wordPaper";
 import { parsePaper, formatPaper } from "../frontend/src/components/sections";
@@ -47,6 +48,7 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
   await page.getByLabel("Mật khẩu", { exact: true }).fill("fox-test-password");
   await page.getByLabel("Nhập lại mật khẩu").fill("fox-test-password");
   await page.getByLabel("Loại tài khoản").selectOption("teacher");
+  await acceptLegal(page);
   await page.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await page.goto("/app/exams/new");

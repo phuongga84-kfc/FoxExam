@@ -143,9 +143,15 @@ export const byCode = action(async (req, res) => {
   );
   return { ...await catalog.describe(e), ...await attemptInfo(req, res, e) };
 });
+function manualExam(body:unknown) {
+  const exam = examInput.parse(body);
+  if (exam.settings.essayGrading) exam.settings.essayGrading = "teacher";
+  for (const question of exam.questions) if (question.essay) question.essay.ai = false;
+  return exam;
+}
 export const createExam = action(async (req, res) => {
   const a = actor(req),
-    v = examInput.parse(req.body);
+    v = manualExam(req.body);
   v.questions = identifyQuestions(v.questions);
   await catalog.validateClasses(v, a);
   res.status(201);
@@ -155,7 +161,7 @@ export const createExam = action(async (req, res) => {
 });
 export const editExam = action(async (req) => {
   const a = actor(req),
-    v = examInput.parse(req.body);
+    v = manualExam(req.body);
   v.questions = identifyQuestions(v.questions);
   await catalog.validateClasses(v, a);
   const version = z
@@ -202,5 +208,7 @@ export const examStatus = (
 export const copyExam = action(async (req) => {
   const e = await catalog.ownExam(id.parse(req.params.id), actor(req));
   const { _id, code: _code, createdAt: _createdAt, updatedAt: _updatedAt, ...v } = e.toObject();
+  if (v.settings.essayGrading) v.settings.essayGrading = "teacher";
+  for (const q of v.questions) if (q.essay) q.essay.ai = false;
   return Exam.create({ ...v, title: e.title + " (bản sao)", status: "draft" });
 });

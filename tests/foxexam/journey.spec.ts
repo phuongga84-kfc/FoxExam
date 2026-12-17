@@ -1,3 +1,4 @@
+import { acceptLegal } from "../../e2e/consent";
 import {
   test,
   expect,
@@ -111,6 +112,7 @@ async function sit(
     (r) =>
       r.request().method() === "GET" && /\/api\/attempts\/[^/]+$/.test(r.url()),
   );
+  if (guest) await acceptLegal(p);
   await button(p, guest ? "Bắt đầu làm bài" : "Bắt đầu / tiếp tục").click();
   const initial = await (await start).json();
   expect(initial.questions).toHaveLength(2);

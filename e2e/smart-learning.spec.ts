@@ -1,3 +1,4 @@
+import { consent } from "./consent";
 import { test, expect, type BrowserContext } from "@playwright/test";
 test("Smart Learning", async ({ browser, baseURL }) => {
   test.setTimeout(180000);
@@ -25,6 +26,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
     const email = role + i + salt + "@learn.test",
       password = "Test-password-123";
     await call(c, "/auth/register", {
+      consent,
       role,
       email,
       fullName: "An Nguyễn " + i,
@@ -136,7 +138,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       );
     if (student) await smart("settings", { goal: 5, rank: i === 5 });
     const run = (
-      await post("/exams/" + exam._id + "/start", { guestName: "An Nguyễn" })
+      await post("/exams/" + exam._id + "/start", { consent, guestName: "An Nguyễn" })
     )._id;
     const path = "/attempts/" + run;
     if (i === 0 || i === 5) {
@@ -426,7 +428,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           "/attempts/" +
           (
             await post("/exams/" + item._id + "/start", {
-              guestName: "An Nguyễn",
+              consent, guestName: "An Nguyễn",
             })
           )._id;
         const view = await post(url);

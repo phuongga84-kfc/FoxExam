@@ -32,6 +32,7 @@ function generate(role) {
 }
 async function account(role, credentials = generate(role)) {
   await post("/auth/register", {
+    consent: live ? undefined : { adult: true, terms: true, privacy: true, termsVersion: "1.0", privacyVersion: "1.0" },
     ...credentials,
     confirmPassword: credentials.password,
     role,

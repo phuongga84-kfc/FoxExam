@@ -1,3 +1,4 @@
+import { acceptLegal } from "../../e2e/consent";
 import {
   test as base,
   expect,
@@ -134,6 +135,7 @@ export const test = base.extend<
         await field(page, "Mật khẩu").fill(a.secret);
         await field(page, "Nhập lại mật khẩu").fill(a.secret);
         await page.getByLabel("Loại tài khoản").selectOption(role);
+        await acceptLegal(page);
         await button(page, "Đăng ký").click();
         await expect(page.locator(".metrics")).toBeVisible({ timeout: 12000 });
         await expect(page.locator(".side>small")).toContainText(

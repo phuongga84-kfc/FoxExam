@@ -11,8 +11,14 @@ export const password = z
   .min(10)
   .refine((v) => Buffer.byteLength(v) <= 72, "Mật khẩu tối đa 72 byte");
 export const fullName = z.string().trim().min(2).max(100);
+import { versions } from "../legalVersions.js";
+export const consent = z.object({
+  adult: z.literal(true), terms: z.literal(true), privacy: z.literal(true),
+  termsVersion:z.literal(versions.termsVersion), privacyVersion:z.literal(versions.privacyVersion),
+}).strict();
 export const registration = z
   .object({
+    consent,
     fullName,
     email,
     password,

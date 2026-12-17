@@ -48,6 +48,9 @@ api.interceptors.response.use(
   (r) => r,
   async (e) => {
     const c = e.config;
+    if(e.response?.status===428 && !session.getState().user?.consentRequired){
+      session.setState(s=>({user:s.user && {...s.user,consentRequired:true}}));
+    }
     if (
       e.response?.status === 401 &&
       session.getState().user &&
