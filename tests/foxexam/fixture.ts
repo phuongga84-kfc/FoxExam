@@ -137,7 +137,9 @@ export const test = base.extend<
         await page.getByLabel("Loại tài khoản").selectOption(role);
         await acceptLegal(page);
         await button(page, "Đăng ký").click();
-        await expect(page.locator(".metrics")).toBeVisible({ timeout: 12000 });
+        await expect(
+          page.locator(role === "teacher" ? ".metrics" : ".sl-metrics"),
+        ).toBeVisible({ timeout: 12000 });
         await expect(page.locator(".side>small")).toContainText(
           role === "teacher" ? "GIÁO VIÊN" : "HỌC SINH",
         );

@@ -35,18 +35,13 @@ export const readImageBody = express.raw({
 });
 export const upload = action(async (req) => {
   const user = actor(req);
-  let attemptId: string | undefined, index: number | undefined;
-  const personalCard=user.role==="student"&&req.query.personalCard==="1"
-  if (user.role === "student"&&!personalCard) {
-    attemptId = id.parse(req.query.attemptId);
-    index = z.coerce.number().int().nonnegative().parse(req.query.index);
-    const run = await owned(req, attemptId);
-    need(
-      run.status === "active" && run.questions[index]?.essay?.allowImage,
-      403,
-      "Câu này chưa bật đính kèm ảnh",
-    );
-  }
+  const personalCard =
+    user.role === "student" && req.query.personalCard === "1";
+  need(
+    user.role === "teacher" || personalCard,
+    403,
+    "Chỉ có thể tải ảnh cho nội dung học tập",
+  );
   need(
     Buffer.isBuffer(req.body) && req.body.length,
     400,
@@ -86,8 +81,6 @@ export const upload = action(async (req) => {
     data,
     owner: user.id,
     personalCard,
-    attemptId,
-    index,
   });
   return { id: file._id };
 });
@@ -95,7 +88,7 @@ export const download = action(async (req, res) => {
   const key = id.parse(req.params.id),
     file = need(await ImageFile.findById(key));
   if (file.owner !== req.actor?.id) {
-    need(!file.personalCard,403);
+    need(!file.personalCard, 403);
     const run = await owned(req, id.parse(req.query.attemptId), true);
     const teacher =
       req.actor?.role === "teacher" && req.actor.id === run.teacherId;
@@ -122,9 +115,9 @@ export const download = action(async (req, res) => {
                 (run.status === "submitted" &&
                   run.settings.allowReview &&
                   run.settings.showExplanation) ||
-                (run.settings.mode === "practice" && run.settings.showExplanation &&
-                  (run.status === "active" ||
-                    run.checked.includes(index) ||
+                (run.settings.mode === "practice" &&
+                  run.settings.showExplanation &&
+                  (run.checked.includes(index) ||
                     (run.status === "submitted" && run.settings.retryWrong)))
                   ? [q.explanation]
                   : []),
@@ -137,34 +130,3 @@ export const download = action(async (req, res) => {
   const blob = need(await ImageFile.findById(key).select("+data"));
   res.set("Cache-Control", "private, no-store").type("webp").send(blob.data);
 });
-export async function validateImages(
-  run: InstanceType<typeof Attempt>,
-  answers: (string | number[])[],
-) {
-  for (const [index, answer] of answers.entries()) {
-    if (
-      run.questions[index].type !== "essay" ||
-      typeof answer !== "string" ||
-      !answer.includes("[[ảnh:")
-    )
-      continue;
-    const keys = [...new Set(imageIds(answer))];
-    need(
-      run.questions[index].essay?.allowImage &&
-        keys.length <= 4 &&
-        keys.length > 0,
-      400,
-      "Đính kèm tối đa bốn ảnh cho câu được phép",
-    );
-    need(
-      (await ImageFile.countDocuments({
-        _id: { $in: keys },
-        owner: run.userId,
-        attemptId: run._id,
-        index,
-      })) === keys.length,
-      400,
-      "Ảnh không thuộc câu trả lời",
-    );
-  }
-}

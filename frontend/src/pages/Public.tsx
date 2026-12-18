@@ -1,5 +1,4 @@
 import { LegalLinks, useConsent } from "../legal/Consent";
-import { AttemptLimit } from "../components/AttemptLimit";
 import { useState } from "react";
 import {
   Link,
@@ -37,13 +36,13 @@ export function Landing() {
           <div>
             <small>FoxLabs / GIÁO DỤC</small>
             <h1>
-              Không gian thi
+              Luyện tập
               <br />
-              <em>trực tuyến.</em>
+              <em>mỗi ngày.</em>
             </h1>
             <p>
-              Tạo đề, tổ chức kỳ thi và theo dõi tiến bộ của học sinh trong cùng
-              một không gian.
+              Chọn bộ câu hỏi, nhận giải thích ngay sau mỗi câu và ôn lại những
+              phần bạn chưa nắm vững.
             </p>
             <Link className="primary" to="/register">
               Bắt đầu với FoxExam
@@ -56,8 +55,8 @@ export function Landing() {
               <i />
               <i />
             </div>
-            <small>PHÒNG THI</small>
-            <h2>Tham gia bài thi</h2>
+            <small>FOXEXAM</small>
+            <h2>Học bằng mã</h2>
             <JoinCode />
           </div>
         </section>
@@ -66,8 +65,8 @@ export function Landing() {
             [BookOpen, "Lớp học", "Quản lý thành viên và giao bài theo lớp."],
             [
               ClipboardCheck,
-              "Đề thi",
-              "Soạn câu hỏi, đặt lịch và cấu hình lượt thi.",
+              "Bộ câu hỏi",
+              "Soạn câu hỏi, thêm lời giải và chia sẻ bằng mã.",
             ],
             [
               ChartNoAxesCombined,
@@ -104,7 +103,7 @@ function JoinCode() {
       }}
     >
       <label>
-        Mã đề thi
+        Mã luyện tập
         <input
           required
           maxLength={10}
@@ -115,7 +114,7 @@ function JoinCode() {
         />
       </label>
       <button className="primary">
-        <KeyRound size={17} /> Vào phòng thi
+        <KeyRound size={17} /> Mở bộ câu hỏi
       </button>
     </form>
   );
@@ -139,7 +138,7 @@ export function Join() {
     <main className="standalone">
       <Logo />
       <section className="panel">
-        <h1>Tham gia đề thi</h1>
+        <h1>Tham gia luyện tập</h1>
         {!code ? (
           <JoinCode />
         ) : (
@@ -150,22 +149,8 @@ export function Join() {
                 <h2>{q.data.title}</h2>
                 {q.data.instructions && <p>{q.data.instructions}</p>}
                 <p>
-                  {q.data.questionCount} câu · {q.data.duration} phút
+                  {q.data.questionCount} câu · {q.data.maxScore} điểm
                 </p>
-                <AttemptLimit exam={q.data} />
-                {q.data.state !== "ongoing" && (
-                  <p className="join-availability" role="status">
-                    {q.data.state === "ended"
-                      ? "Đề thi đã đóng" +
-                        (q.data.endAt ? " lúc " + date(q.data.endAt) : "") +
-                        "."
-                      : "Đề thi chưa mở" +
-                        (q.data.startAt
-                          ? ". Thời gian mở đề: " + date(q.data.startAt)
-                          : "") +
-                        "."}
-                  </p>
-                )}
                 {q.data.state === "ongoing" &&
                   !u &&
                   q.data.settings.allowGuest &&
@@ -187,20 +172,18 @@ export function Join() {
                 {!u &&
                   q.data.state === "ongoing" &&
                   q.data.settings.allowGuest &&
-                  q.data.canStart &&
                   !q.data.canResume &&
                   legal.controls}
                 {q.data.state !== "ongoing" ? null : !u &&
                   !q.data.settings.allowGuest ? (
                   <Link className="primary" to={"/login?code=" + code}>
-                    Đăng nhập để thi
+                    Đăng nhập để luyện tập
                   </Link>
                 ) : (
                   <button
                     className="primary"
                     disabled={
                       starting ||
-                      q.data.canStart === false ||
                       (!u &&
                         (guestName.trim().length < 2 ||
                           (!q.data.canResume && !legal.valid)))
@@ -233,9 +216,9 @@ export function Join() {
                       }
                     }}
                   >
-                    {q.data.canStart === false
-                      ? "Đã hết lượt làm bài"
-                      : "Bắt đầu làm bài"}
+                    {q.data.canResume
+                      ? "Tiếp tục luyện tập"
+                      : "Bắt đầu luyện tập"}
                   </button>
                 )}
               </>

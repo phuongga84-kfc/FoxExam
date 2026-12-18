@@ -48,18 +48,13 @@ async function publishedExam() {
     title: "Guest test",
     examType: "public",
     status: "published",
-    duration: 1,
     maxScore: 10,
     passScore: 5,
     settings: {
       allowGuest: true,
-      attemptLimit: 0,
+      mode: "practice",
       shuffleQuestions: true,
       shuffleAnswers: true,
-      showScore: false,
-      showCorrect: false,
-      allowReview: false,
-      showExplanation: false,
     },
     questions: [
       {
@@ -155,13 +150,9 @@ test("legacy account can finish an active attempt and must explicitly accept bef
   const path = "/api/attempts/" + run;
   await request(app).get(path).set(auth).expect(200);
   await request(app)
-    .patch(path + "/answers")
+    .post(path + "/practice")
     .set(auth)
-    .send({ answers: [[0]], flags: [], revision: 0 })
-    .expect(200);
-  await request(app)
-    .post(path + "/submit")
-    .set(auth)
+    .send({ action: "skip", index: 0 })
     .expect(200);
   for (const value of invalid) {
     await request(app)
@@ -186,8 +177,8 @@ test("legacy account can finish an active attempt and must explicitly accept bef
   );
   const events = (await request(app).get(history).set(auth).expect(200)).body;
   assert.equal(events.length, 1);
-  assert.equal(events[0].termsVersion, "1.0");
-  assert.equal(events[0].privacyVersion, "1.0");
+  assert.equal(events[0].termsVersion, "1.1");
+  assert.equal(events[0].privacyVersion, "1.1");
   await request(app).get("/api/classes").set(auth).expect(200);
   assert.equal((await login()).user.consentRequired, false);
   assert.deepEqual(
@@ -205,7 +196,7 @@ test("legacy account can finish an active attempt and must explicitly accept bef
     const log = (await request(app).get(history).set(auth).expect(200)).body;
     assert.equal(log.length, 2);
     assert.equal(log[0][key], "0.9");
-    assert.equal(log[1][key], "1.0");
+    assert.equal(log[1][key], "1.1");
     await User.collection.updateOne(
       { email: creds.email },
       { $pop: { consents: -1 } },
@@ -225,14 +216,17 @@ test("guest confirmation binds to signed session, permits resume, and is require
   assert.equal(await Attempt.countDocuments({ examId: e._id }), 0);
   const id = (await start(consent).expect(200)).body._id;
   assert.equal((await start(undefined).expect(200)).body._id, id);
-  await guest.post("/api/attempts/" + id + "/submit").expect(200);
+  await guest
+    .post("/api/attempts/" + id + "/practice")
+    .send({ action: "skip", index: 0 })
+    .expect(200);
   await start(undefined).expect(400);
   await start(consent).expect(200);
   const attempt = await Attempt.findById(id);
   const entries = await GuestConsent.find({ guestId: attempt!.guestId }).lean();
   assert.equal(entries.length, 1);
-  assert.equal(entries[0].termsVersion, "1.0");
-  assert.equal(entries[0].privacyVersion, "1.0");
+  assert.equal(entries[0].termsVersion, "1.1");
+  assert.equal(entries[0].privacyVersion, "1.1");
   assert.ok(entries[0].acceptedAt instanceof Date);
   assert.doesNotMatch(
     JSON.stringify(entries),

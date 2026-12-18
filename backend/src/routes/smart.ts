@@ -146,7 +146,11 @@ type Entry = {
   explain: boolean;
   retry: boolean;
 };
-async function bank(a: Actor, history?: Runs) {
+async function bank(
+  a: Actor,
+  history?: Runs,
+  games?: Pick<Session, "steps">[],
+) {
   const all = history ?? (await runs(a.id));
   const exams = await Exam.find({
     ...(await examScope(a)),
@@ -209,9 +213,11 @@ async function bank(a: Actor, history?: Runs) {
       previous = at;
     }
   }
-  for (const game of await Game.find({ user: a.id })
-    .sort({ start: 1 })
-    .lean()) {
+  for (const game of games ??
+    (await Game.find({ user: a.id })
+      .select("steps")
+      .sort({ start: 1 })
+      .lean())) {
     for (const s of game.steps) {
       const item = items.get(s.ref);
       if (!item) continue;
@@ -271,6 +277,7 @@ smart.get(
       hits = 0,
       seconds = 0,
       best = 0;
+    const types = new Map<string, { name: string; n: number; hits: number }>();
     for (const run of all) {
       let chain = 0,
         prior = -1;
@@ -280,6 +287,10 @@ smart.get(
         chain = ok ? (prior + 1 === e.index ? chain : 0) + 1 : 0;
         prior = e.index;
         best = Math.max(best, chain);
+        const type = types.get(q.type) ?? { name: q.type, n: 0, hits: 0 };
+        type.n++;
+        type.hits += Number(ok);
+        types.set(q.type, type);
         count++;
         hits += Number(ok);
         const date = day(e.at),
@@ -327,7 +338,7 @@ smart.get(
         if (step.wrongBefore && step.ok)
           events.push({ at: step.at, review: true });
     const { rows, dates } = badges(events);
-    const items = await bank(a, all),
+    const items = await bank(a, all, [...games].reverse()),
       mem = await Memory.find({ user }).lean();
     const notes = new Map(mem.map((m) => [m.ref, m]));
     const library = [...items.values()].map((item) => ({
@@ -351,10 +362,20 @@ smart.get(
       .skip(page.parse(r.query.page) * 50)
       .limit(50)
       .lean();
-    const recent = all
-      .slice(-6)
-      .reverse()
+    const activity = [...all]
+      .sort(
+        (a, b) =>
+          +new Date(b.updatedAt ?? b.startedAt) -
+          +new Date(a.updatedAt ?? a.startedAt),
+      )
       .map((run) => ({
+        progress: Math.min(
+          run.questions.length,
+          run.practiceIndex + Number(run.checked.includes(run.practiceIndex)),
+        ),
+        size: run.questions.length,
+        score: run.settings.showScore ? run.score : undefined,
+        max: run.maxScore,
         id: run._id,
         title: run.title,
         done: !!run.submittedAt,
@@ -374,7 +395,12 @@ smart.get(
       library,
       cards,
       ledger,
-      recent,
+      recent: activity.slice(0, 6),
+      active: activity.filter((v) => !v.done),
+      completed: new Set(
+        all.filter((v) => v.status === "submitted").map((v) => v.examId),
+      ).size,
+      types: [...types.values()],
       count,
       hits,
       seconds,

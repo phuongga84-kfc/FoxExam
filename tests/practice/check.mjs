@@ -32,7 +32,15 @@ function generate(role) {
 }
 async function account(role, credentials = generate(role)) {
   await post("/auth/register", {
-    consent: live ? undefined : { adult: true, terms: true, privacy: true, termsVersion: "1.0", privacyVersion: "1.0" },
+    consent: live
+      ? undefined
+      : {
+          adult: true,
+          terms: true,
+          privacy: true,
+          termsVersion: "1.0",
+          privacyVersion: "1.0",
+        },
     ...credentials,
     confirmPassword: credentials.password,
     role,
@@ -93,24 +101,14 @@ async function setup() {
       title: "QA luyện tập",
       description: "",
       instructions: "",
-      duration: 45,
-      startAt: null,
-      endAt: null,
       maxScore: 10,
       passScore: 5,
       examType: "class",
       classIds: [room._id],
       settings: {
-        mode: "practice",
-        attemptLimit: 0,
         shuffleQuestions: true,
         shuffleAnswers: true,
-        showScore: true,
-        allowReview: true,
         allowGuest: false,
-        showCorrect: false,
-        showExplanation: false,
-        retryWrong: true,
       },
       questions: [1, 2, 3, 4, 5].map((i) => ({
         type: "single",
@@ -142,9 +140,11 @@ async function setup() {
 }
 const { student, exercise } = await setup();
 const browser = await chromium.launch({ channel: "chrome" });
-const resume = live && process.argv.includes("--resume") ?
-  JSON.parse(readFileSync(dir+"results.json","utf8")) : null;
-const rows = resume?.rows.filter(row=>row.score===6) ?? [];
+const resume =
+  live && process.argv.includes("--resume")
+    ? JSON.parse(readFileSync(dir + "results.json", "utf8"))
+    : null;
+const rows = resume?.rows.filter((row) => row.score === 6) ?? [];
 const diagnostics = resume?.diagnostics ?? [];
 const sizes = [
   [320, 568],
@@ -200,7 +200,9 @@ async function check(width, height) {
       const load = p.waitForResponse(
         (r) => /\/api\/attempts\/[^/?]+$/.test(r.url()) && r.ok(),
       );
-      await button(p, "Bắt đầu / tiếp tục").click();
+      await p
+        .getByRole("button", { name: /^(Bắt đầu|Tiếp tục) luyện tập$/ })
+        .click();
       const run = await (await load).json();
       await expect(p.locator(".practice-body .exam-option")).toHaveCount(4);
       await p.evaluate(() => document.fonts.ready);
@@ -292,13 +294,14 @@ async function check(width, height) {
 }
 try {
   for (const [w, h] of sizes) {
-    if(rows.some(r=>r.width===w)) continue;
+    if (rows.some((r) => r.width === w)) continue;
     try {
-      await check(w,h);
-    } catch(error) {
-      if(!live || rows.at(-1)?.score!==6 || rows.at(-1)?.width!==w) throw error;
-      console.error("Network or console check failed",w,error.message);
-      process.exitCode=1;
+      await check(w, h);
+    } catch (error) {
+      if (!live || rows.at(-1)?.score !== 6 || rows.at(-1)?.width !== w)
+        throw error;
+      console.error("Network or console check failed", w, error.message);
+      process.exitCode = 1;
     }
   }
   if (!before)

@@ -1,6 +1,4 @@
 .phase-metrics,
-.grading-grid,
-.grade-sheet,
 .builder-layout,
 .outline-panel,
 .settings-map {
@@ -18,25 +16,6 @@
   font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
 }
-.grading-grid {
-  grid-template-columns: 260px minmax(0, 1fr);
-}
-.grading-grid .inlineform,
-.grade-controls form {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.grading-grid :is(aside, div, label, select, input) {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.grade-sheet {
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 32%);
-  line-height: 1.7;
-}
-.grade-controls,
 .outline-panel,
 .settings-map,
 .rooms {
@@ -45,16 +24,12 @@
   border-radius: 14px;
   padding: 12px;
 }
-.grade-controls,
 .outline-panel,
 .settings-map {
   position: sticky;
   top: 84px;
   max-height: calc(100dvh - 180px);
   overflow: auto;
-}
-.grade-controls textarea {
-  min-height: 120px;
 }
 .builder-layout {
   grid-template-columns: 180px minmax(0, 1fr);
@@ -122,7 +97,6 @@
   }
 }
 @media (max-width: 1200px) {
-  .grade-sheet,
   .builder-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -141,15 +115,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .grade-controls {
-    position: static;
-    max-height: none;
-  }
 }
 @media (max-width: 900px) {
-  .grading-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .editor .editor-bottom {
     position: static;
   }

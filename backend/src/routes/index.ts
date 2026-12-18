@@ -4,7 +4,6 @@ import { word } from "../word/routes.js";
 import * as drafts from "../controllers/drafts.js";
 import * as learning from "../controllers/learning.js";
 import * as images from "../services/images.js";
-import * as essays from "../services/essays.js";
 import * as lib from "../controllers/library.js";
 import { Router } from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
@@ -18,7 +17,11 @@ import { id } from "../validators/domain.js";
 export const api = Router();
 const limit = rateLimit({
   windowMs: 900000,
-  limit: 40,
+  // Browser scenarios share a loopback IP and register separate users.
+  limit:
+    process.env.NODE_ENV === "test" && process.env.FOX_BROWSER_TEST === "1"
+      ? 160
+      : 40,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { message: "Quá nhiều yêu cầu. Vui lòng thử lại sau." },
@@ -35,24 +38,38 @@ const user = authorize(),
   teacher = authorize("teacher"),
   student = authorize("student");
 api.get("/auth/me", user, auth.me);
-api.get("/legal/history",user,legal.history);
-api.get("/legal/ongoing",user,legal.ongoing);
-api.post("/legal/accept",user,legal.accept);
+api.get("/legal/history", user, legal.history);
+api.get("/legal/ongoing", user, legal.ongoing);
+api.post("/legal/accept", user, legal.accept);
 api.use(legal.enforce);
-api.use("/smart",student,smart);
-api.use("/word-imports",teacher,word);
-api.get("/attempts/history",student,learning.history);
-api.get("/statistics/student/topics",student,learning.insights);
-api.get("/bookmarks",student,learning.bookmarks);
-api.post("/bookmarks/:id",student,learning.bookmark);
-api.route("/bookmarks/:id/:index").patch(student,learning.editBookmark).delete(student,learning.editBookmark);
-api.post("/images",user,rateLimit({windowMs:60000,limit:30,keyGenerator:req=>req.actor!.id,message:{message:"Đã đạt giới hạn tải ảnh. Vui lòng thử lại sau."}}),images.readImageBody,images.upload);
-api.get("/images/:id",images.download);
-api.route("/author-drafts/:exam").get(teacher,drafts.read).put(teacher,drafts.save).delete(teacher,drafts.clear);
-api.get("/essays",teacher,essays.list);
-api.get("/essays/:id",teacher,essays.detail);
-api.put("/essays/:id/:index/feedback-draft",teacher,essays.saveFeedbackDraft);
-api.patch("/essays/:id",teacher,essays.change);
+api.use("/smart", student, smart);
+api.use("/word-imports", teacher, word);
+api.get("/attempts/history", student, learning.history);
+api.get("/statistics/student/topics", student, learning.insights);
+api.get("/bookmarks", student, learning.bookmarks);
+api.post("/bookmarks/:id", student, learning.bookmark);
+api
+  .route("/bookmarks/:id/:index")
+  .patch(student, learning.editBookmark)
+  .delete(student, learning.editBookmark);
+api.post(
+  "/images",
+  user,
+  rateLimit({
+    windowMs: 60000,
+    limit: 30,
+    keyGenerator: (req) => req.actor!.id,
+    message: { message: "Đã đạt giới hạn tải ảnh. Vui lòng thử lại sau." },
+  }),
+  images.readImageBody,
+  images.upload,
+);
+api.get("/images/:id", images.download);
+api
+  .route("/author-drafts/:exam")
+  .get(teacher, drafts.read)
+  .put(teacher, drafts.save)
+  .delete(teacher, drafts.clear);
 
 api.get("/users/profile", user, auth.me);
 api.post("/users/resend-verification", limit, user, auth.resend);
@@ -85,9 +102,9 @@ api
   .get(c.detail)
   .patch(teacher, c.editExam)
   .delete(teacher, c.examStatus("trashed"));
-api.post("/exams/:id/restore",teacher,c.examStatus("draft"));
+api.post("/exams/:id/restore", teacher, c.examStatus("draft"));
 api.post("/exams/:id/copy", teacher, c.copyExam);
-api.post("/exams/:id/unpublish", teacher, c.examStatus("draft","published"));
+api.post("/exams/:id/unpublish", teacher, c.examStatus("draft", "published"));
 api.post("/exams/:id/archive", teacher, c.examStatus("archived"));
 api.post("/exams/:id/publish", teacher, c.examStatus("published"));
 api.post(
@@ -95,7 +112,7 @@ api.post(
   rateLimit({
     windowMs: 60000,
     limit: 180,
-    keyGenerator: req => req.actor?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
+    keyGenerator: (req) => req.actor?.id ?? ipKeyGenerator(req.ip ?? "unknown"),
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { message: "Quá nhiều yêu cầu bắt đầu. Vui lòng thử lại sau." },
@@ -108,19 +125,9 @@ api.get(
     attempts.view(await attempts.owned(req, id.parse(req.params.id))),
   ),
 );
-api.post("/attempts/:id/practice",action(req=>attempts.practice(req,id.parse(req.params.id))));
-api.patch(
-  "/attempts/:id/answers",
-  action((req) => attempts.save(req, id.parse(req.params.id))),
-);
 api.post(
-  "/attempts/:id/submit",
-  action(async (req) => {
-    const r = await attempts.finish(
-      await attempts.owned(req, id.parse(req.params.id)),
-    );
-    return { _id: r._id, status: r.status };
-  }),
+  "/attempts/:id/practice",
+  action((req) => attempts.practice(req, id.parse(req.params.id))),
 );
 api.get(
   "/attempts/:id/result",

@@ -22,11 +22,14 @@ export function config(qa = false) {
         {
           open: "never",
           outputFolder:
-            "playwright-report/" + browserName + (qa ? "/qa" : "/core"),
+            "playwright-report/" +
+            browserName +
+            (qa ? "/qa" : "/learning-" + port),
         },
       ],
     ],
-    outputDir: "test-results/" + browserName + (qa ? "/qa" : "/core"),
+    outputDir:
+      "test-results/" + browserName + (qa ? "/qa" : "/learning-" + port),
     use: {
       baseURL,
       browserName,

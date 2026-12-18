@@ -21,7 +21,6 @@ test("Bố cục, tương phản và hiệu năng trên các trang FoxExam", asy
     "results",
     "statistics",
     "account",
-    "essays",
     "exams/new",
   ]) {
     await p.goto("/app/" + path);

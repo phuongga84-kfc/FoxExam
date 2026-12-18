@@ -25,7 +25,7 @@ Tỷ lệ đạt 100% trên các ca đã chạy trong bảng. Một lượt ch�
 
 ## Chấm điểm và đối soát
 
-Đề chính dùng hai câu với trọng số 2 và 1, quy về thang 10. Giá trị kỳ vọng gồm 0, 3,33, 6,67 và 10. Bài toàn đúng, toàn sai, đúng một phần và bỏ trắng đều được so sánh theo điểm và số câu đúng, sai, bỏ trống. Backend và E2E gốc bổ sung câu nhiều đáp án, đúng/sai 4 ý, phân số tương đương, điểm từng phần, điểm trực tiếp và chấm tự luận. Luồng Gemini dùng bộ chấm giả lập của môi trường test, dịch vụ thật chưa được kiểm tra.
+Đề chính dùng hai câu với trọng số 2 và 1, quy về thang 10. Giá trị kỳ vọng gồm 0, 3,33, 6,67 và 10. Bài toàn đúng, toàn sai, đúng một phần và bỏ trắng đều được so sánh theo điểm và số câu đúng, sai, bỏ trống. Backend và E2E gốc bổ sung câu nhiều đáp án, đúng/sai 4 ý, phân số tương đương, điểm từng phần, điểm trực tiếp và chấm tự luận. Phần chấm tự luận thuộc phiên bản cũ.
 
 API, 20 dòng MongoDB và 20 dòng Excel khớp theo người làm, đề và điểm. Dashboard có 3 lớp, 5 học sinh, 6 đề, 20 lượt làm, 20 bài đã nộp, tỷ lệ 100% và điểm trung bình 3,8335 trên dữ liệu kiểm thử. Phân bố điểm, lịch lượt thi và lọc theo tên, lớp, đề đều có assertion. [Đối soát máy đọc được](metrics/final-journey-reconciliation.json) [Dashboard](screenshots/after/dashboard.png) · [Kết quả mobile](screenshots/after/student-result-mobile.png)
 
@@ -46,7 +46,7 @@ API, 20 dòng MongoDB và 20 dòng Excel khớp theo người làm, đề và đ
 
 Backend kiểm tra quyền với tài khoản thử hợp lệ, xác nhận từ chối đọc dữ liệu riêng, trường điểm gửi kèm đáp án, thay đổi vai trò, hết lượt và đáp án đúng không xuất hiện trong JSON phòng kiểm tra. Phân quyền trên trình duyệt và logic backend đã có regression. Không đánh giá bảo mật chủ động ngoài các kiểm tra phòng vệ của ứng dụng.
 
-Các mục chưa hoàn tất gồm SMTP thực, Gemini thật, screen reader thủ công, kiểm tra tải quy mô lớn, tất cả trạng thái động ở Firefox/WebKit và INP từ người dùng thực. Việc thu thập bằng chứng bảo mật theo phiên được giới hạn ở tóm tắt đã lọc. Các trace lưu trong báo cáo chỉ từ luồng khách chưa đăng nhập.
+Các mục chưa hoàn tất gồm SMTP thực, screen reader thủ công, kiểm tra tải quy mô lớn, tất cả trạng thái động ở Firefox/WebKit và INP từ người dùng thực. Việc thu thập bằng chứng bảo mật theo phiên được giới hạn ở tóm tắt đã lọc. Các trace lưu trong báo cáo chỉ từ luồng khách chưa đăng nhập.
 
 MongoDB tạm của các worker được đóng sau run. Máy chủ QA độc lập cũng được dừng sau khi lấy số liệu. Các ảnh và log giữ dữ liệu tổng hợp hoặc dữ liệu FOXTEST.
 

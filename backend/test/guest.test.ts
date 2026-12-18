@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
-test("guest session, backend timeout, result visibility and attempt limit", async () => {
+test("guest feedback, first answer, review and unlimited sessions", async () => {
   const db = await MongoMemoryServer.create();
   try {
     Object.assign(process.env, {
@@ -22,18 +22,13 @@ test("guest session, backend timeout, result visibility and attempt limit", asyn
       title: "Guest test",
       examType: "public",
       status: "published",
-      duration: 1,
       maxScore: 10,
       passScore: 5,
       settings: {
         allowGuest: true,
-        attemptLimit: 1,
+        mode: "practice",
         shuffleQuestions: true,
         shuffleAnswers: true,
-        showScore: false,
-        showCorrect: false,
-        allowReview: false,
-        showExplanation: false,
       },
       questions: [
         {
@@ -48,41 +43,52 @@ test("guest session, backend timeout, result visibility and attempt limit", asyn
     const guest = request.agent(app),
       path = "/api/exams/" + e._id + "/start";
     const id = (
-        await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(200)
+        await guest
+          .post(path)
+          .send({ consent, guestName: "Khách thử" })
+          .expect(200)
       ).body._id,
       run = "/api/attempts/" + id;
     assert.equal(
-      (await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(200)).body
-        ._id,
+      (
+        await guest
+          .post(path)
+          .send({ consent, guestName: "Khách thử" })
+          .expect(200)
+      ).body._id,
       id,
     );
     await request(app).get(run).expect(404);
     const options = (await guest.get(run).expect(200)).body.questions[0]
       .options as string[];
-    await guest
-      .patch(run + "/answers")
-      .send({
-        answers: [["a", "b"].map((o) => options.indexOf(o))],
-        flags: [],
-        revision: 0,
-      })
-      .expect(200);
-    await Attempt.updateOne(
-      { _id: id },
-      { deadline: new Date(Date.now() - 1000) },
+    const act = (action: string, answer?: number[]) =>
+      guest
+        .post(run + "/practice")
+        .send({ index: 0, action, answer })
+        .expect(200);
+    const right = ["a", "b"].map((o) => options.indexOf(o));
+    assert.equal(
+      (await act("check", [options.indexOf("c")])).body.correct,
+      false,
     );
-    await guest
-      .patch(run + "/answers")
-      .send({ answers: [[]], flags: [], revision: 1 })
-      .expect(409);
+    assert.equal((await guest.get(run)).body.feedback.correct, false);
+    assert.equal((await act("check", right)).body.correct, true);
+    await act("next");
     const result = (await guest.get(run + "/result").expect(200)).body;
-    assert.equal(result.score, undefined);
-    assert.equal(result.questions, undefined);
-    const saved = await Attempt.findById(id);
-    assert.equal(saved?.score, 10);
-    assert.equal(+saved!.submittedAt!, +saved!.deadline);
-    await guest.post(run + "/submit").expect(200);
-    await guest.post(path).send({ consent, guestName: "Khách thử" }).expect(409);
+    assert.equal(result.score, 0);
+    assert.deepEqual(result.reviewIndices, [0]);
+    await act("check", right);
+    await act("next");
+    assert.equal((await Attempt.findById(id))?.score, 0);
+    assert.notEqual(
+      (
+        await guest
+          .post(path)
+          .send({ consent, guestName: "Khách thử" })
+          .expect(200)
+      ).body._id,
+      id,
+    );
   } finally {
     await mongoose.disconnect();
     await db.stop();

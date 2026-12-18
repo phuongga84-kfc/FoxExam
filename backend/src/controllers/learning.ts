@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Attempt, Classroom, Exam } from "../models/index.js";
 import { action, actor, need } from "../utils/http.js";
 import { paging, id } from "../validators/domain.js";
+import { examScope } from "../services/catalog.js";
 import { grade } from "../services/grading.js";
 const escaped = (s: string) =>
   new RegExp(s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, "\\$&"), "i");
@@ -49,6 +50,7 @@ export const history = action(async (req) => {
           examId: 1,
           classIds: 1,
           status: 1,
+          legacy: { $ne: [{ $ifNull: ["$settings.mode", null] }, "practice"] },
           startedAt: 1,
           submittedAt: 1,
           maxScore: 1,
@@ -97,9 +99,9 @@ export const insights = action(async (req) => {
     year: "numeric",
     month: "2-digit",
   });
-  for await (const run of Attempt.find({ userId })
+  for await (const run of Attempt.find({ userId, "settings.mode": "practice" })
     .select(
-      "examId startedAt title status submittedAt score maxScore settings.showScore settings.showCorrect settings.allowReview questions.type questions.points questions.correct questions.questionId questions.optionIds questions.correctIds questions.accepted questions.scale questions.topic answers",
+      "examId startedAt title status submittedAt score maxScore settings.showScore settings.showCorrect settings.allowReview questions.type questions.points questions.correct questions.questionId questions.optionIds questions.correctIds questions.accepted questions.scale questions.topic answers checked",
     )
     .sort({ submittedAt: 1, _id: 1 })
     .lean()
@@ -118,7 +120,7 @@ export const insights = action(async (req) => {
     }
     if (!run.settings.showCorrect || !run.settings.allowReview) continue;
     run.questions.forEach((q, i) => {
-      if (q.type === "essay") return;
+      if (q.type === "essay" || !run.checked?.includes(i)) return;
       const hit = grade(q, run.answers[i] ?? []).correct ? 1 : 0;
       for (const [map, key] of [
         [types, q.type],
@@ -158,9 +160,14 @@ export const bookmark = action(async (req) => {
       _id: id.parse(req.params.id),
       userId: owner,
       status: "submitted",
+      "settings.mode": "practice",
       "settings.allowReview": true,
       "settings.showCorrect": true,
     }),
+  );
+  need(
+    await Exam.exists({ ...(await examScope(actor(req))), _id: run.examId }),
+    403,
   );
   const q = need(run.questions[index]);
   need(
@@ -218,6 +225,11 @@ export const bookmarks = action(async (req) => {
     {
       $match: {
         userId: actor(req).id,
+        "settings.mode": "practice",
+        status: "submitted",
+        examId: {
+          $in: await Exam.distinct("_id", await examScope(actor(req))),
+        },
         "settings.showCorrect": true,
         "settings.allowReview": true,
         "bookmarks.0": { $exists: true },

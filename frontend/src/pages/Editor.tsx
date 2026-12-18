@@ -1,8 +1,7 @@
 import { useAuthorDraft } from "../components/useAuthorDraft";
 import { useState, useEffect, useRef } from "react";
-import { isAxiosError } from "axios";
 import { useParams, useNavigate, useBlocker } from "react-router-dom";
-import { api, task, useData, get, message } from "../services/api";
+import { api, task, useData, get } from "../services/api";
 import { Head, State } from "../components/ui";
 import { PaperCards } from "../components/PaperCards";
 import { roman, parsePaper, formatPaper } from "../components/sections";
@@ -37,36 +36,21 @@ const blank = (): Question => ({
   points: 1,
   explanation: "",
 });
-const defaults = {
-  allowGuest: false,
-  attemptLimit: 0,
-  shuffleQuestions: true,
-  shuffleAnswers: true,
-  showScore: true,
-  showCorrect: false,
-  allowReview: true,
-  showExplanation: false,
-};
 const names = {
   allowGuest: "Cho phép khách",
   shuffleQuestions: "Xáo trộn câu hỏi",
   shuffleAnswers: "Xáo trộn đáp án",
-  showScore: "Công bố điểm",
-  showCorrect: "Hiển thị đáp án đúng",
-  allowReview: "Cho xem lại bài làm",
-  showExplanation: "Hiển thị lời giải",
 };
-function localDate(s?: string | null) {
-  if (!s) return "";
-  const d = new Date(s);
-  return new Date(+d - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
 export function Editor() {
   const { id } = useParams(),
     q = useData<Exam>("/exams/" + id, !!id);
   if (id && !q.data) return <State loading={q.isLoading} error={q.error} />;
+  if (q.data?.legacy)
+    return (
+      <section className="panel">
+        Nội dung lịch sử chỉ có thể xem. Hãy tạo bộ câu hỏi mới để luyện tập.
+      </section>
+    );
   return <Form key={id || "new"} exam={q.data} />;
 }
 function Form({ exam: e }: { exam?: Exam }) {
@@ -81,20 +65,10 @@ function Form({ exam: e }: { exam?: Exam }) {
     ),
     [mixQ, mixQuestions] = useState(e?.settings.shuffleQuestions ?? !e),
     [mixA, mixAnswers] = useState(e?.settings.shuffleAnswers ?? !e),
-    [busy, wait] = useState(false),
-    [saveError, setSaveError] = useState("");
+    [busy, wait] = useState(false);
   const [title, setTitle] = useState(e?.title ?? ""),
-    [mode, setMode] = useState(e?.settings.mode ?? "test"),
     [direct, setDirect] = useState(e?.settings.scoring === "direct");
-  const hasEssays = questions.some((q) => q.type === "essay");
-  const essayGrading = "teacher" as const;
   const [weightedMax, setWeightedMax] = useState(String(e?.maxScore ?? 10));
-  const [limit, setLimit] = useState(
-    String(e?.settings.attemptLimit ?? defaults.attemptLimit),
-  );
-  const validLimit =
-    /^[0-9]+$/.test(limit) && Number.isSafeInteger(Number(limit));
-  const [duration, setDuration] = useState(String(e?.duration ?? 45));
   const [wordWarnings, setWordWarnings] = useState<string[]>([]);
   const total = Number(
     questions.reduce((sum, q) => sum + q.points, 0).toFixed(6),
@@ -123,33 +97,25 @@ function Form({ exam: e }: { exam?: Exam }) {
       title,
       classIds,
       type,
-      mode,
       direct,
       allowGuest,
       mixQ,
       mixA,
-      duration,
       weightedMax,
-      essayGrading,
       source,
       problem,
       step,
     },
-    (v, fields) => {
+    (v) => {
       set(v.questions);
       setSections(v.sections);
       setTitle(v.title);
       selectClasses(v.classIds);
       setType(v.type);
-      setMode(v.mode);
       setDirect(v.direct);
       allow(v.allowGuest);
       mixQuestions(v.mixQ);
       mixAnswers(v.mixA);
-      setLimit(
-        String(fields.get("attemptLimit") ?? e?.settings.attemptLimit ?? 0),
-      );
-      setDuration(v.duration);
       setWeightedMax(v.weightedMax);
 
       write(v.source);
@@ -252,23 +218,6 @@ function Form({ exam: e }: { exam?: Exam }) {
   function advance() {
     if (step === 0) {
       try {
-        for (const [index, q] of questions.entries()) {
-          if (q.type !== "essay" || !q.essay) continue;
-          const rubric = q.essay.rubric;
-          if (
-            (q.essay.ai && !rubric.length) ||
-            rubric.some((c) => !c.name.trim() || c.maxScore <= 0) ||
-            (rubric.length &&
-              Math.abs(
-                rubric.reduce((sum, c) => sum + c.maxScore, 0) - q.points,
-              ) > 1e-7)
-          )
-            throw Error(
-              "Câu " +
-                (index + 1) +
-                ": kiểm tra tên tiêu chí và tổng điểm rubric.",
-            );
-        }
         parsePaper(formatPaper(questions, sections));
       } catch (error) {
         reportCard((error as Error).message);
@@ -283,8 +232,8 @@ function Form({ exam: e }: { exam?: Exam }) {
   return (
     <div className="editor">
       <Head
-        eyebrow="TRÌNH SOẠN ĐỀ"
-        title={e ? "Chỉnh sửa đề thi" : "Tạo đề thi"}
+        eyebrow="TRÌNH SOẠN CÂU HỎI"
+        title={e ? "Chỉnh sửa bộ câu hỏi" : "Tạo bộ câu hỏi"}
       >
         <button onClick={() => nav(e ? "/app/exams/" + e._id : "/app/exams")}>
           Hủy
@@ -307,7 +256,7 @@ function Form({ exam: e }: { exam?: Exam }) {
         )}
       </div>
       <ol className="editor-steps">
-        {["Soạn câu hỏi", "Thông tin đề", "Cấu hình đề"].map((t, i) => {
+        {["Soạn câu hỏi", "Thông tin chung", "Giao bài"].map((t, i) => {
           const Icon = [ListChecks, FileText, SlidersHorizontal][i];
           return (
             <li key={t} aria-current={step === i ? "step" : undefined}>
@@ -332,7 +281,6 @@ function Form({ exam: e }: { exam?: Exam }) {
         }}
         onSubmit={async (ev) => {
           ev.preventDefault();
-          setSaveError("");
           if (step < 2) {
             if (step === 1) {
               const title = ev.currentTarget.elements.namedItem(
@@ -345,30 +293,17 @@ function Form({ exam: e }: { exam?: Exam }) {
             return;
           }
           if (!ev.currentTarget.reportValidity()) return;
-          if (!validLimit) return;
           if (type === "class" && !classIds.length) {
             document.querySelector<HTMLInputElement>(".rooms input")?.focus();
             return;
           }
 
-          if (
-            mode === "practice" &&
-            questions.some((q) => q.type === "essay")
-          ) {
-            reportCard(
-              "Câu tự luận cần chế độ kiểm tra để giáo viên duyệt điểm.",
-            );
-            go(0);
-            return;
-          }
           wait(true);
           const form = ev.currentTarget,
             f = new FormData(form),
             str = (k: string) =>
               (form.elements.namedItem(k) as HTMLInputElement)?.value || "",
-            num = (k: string) => Number(str(k)),
-            instant = (k: string) =>
-              str(k) ? new Date(str(k)).toISOString() : null;
+            num = (k: string) => Number(str(k));
           const body = {
             title: str("title"),
             gradeLevel: str("gradeLevel"),
@@ -378,69 +313,33 @@ function Form({ exam: e }: { exam?: Exam }) {
             instructions: str("instructions"),
             examType: type,
             classIds: type === "class" ? f.getAll("classes") : [],
-            duration: num("duration"),
             maxScore: direct ? total : num("maxScore"),
             passScore: num("passScore"),
-            startAt: instant("startAt"),
-            endAt: instant("endAt"),
             settings: {
-              ...Object.fromEntries(
-                Object.keys(names).map((k) => [k, f.has(k)]),
-              ),
               allowGuest: type === "public" && allowGuest,
-              essayGrading: hasEssays ? essayGrading : undefined,
               scoring: direct ? "direct" : "weighted",
-              mode,
-              retryWrong: mode === "practice" && f.has("retryWrong"),
               shuffleQuestions: mixQ,
               shuffleAnswers: mixA,
               sectionOrder: str("sectionOrder"),
               hideSections: f.has("hideSections"),
               restartNumbers: f.has("restartNumbers"),
               shareRanking: f.has("shareRanking"),
-              attemptLimit: num("attemptLimit"),
             },
             sections,
-            questions: questions.map((q) =>
-              q.essay
-                ? {
-                    ...q,
-                    essay: { ...q.essay, ai: false },
-                  }
-                : q,
-            ),
+            questions,
           };
           await task(async () => {
-            const r = await (
-              e
-                ? api.patch("/exams/" + e._id, body, {
-                    headers: { "X-Exam-Version": version },
-                  })
-                : api.post("/exams", body, {
-                    params: {
-                      folder:
-                        new URLSearchParams(location.search).get("folder") ||
-                        undefined,
-                    },
-                  })
-            ).catch((error: unknown) => {
-              const detail = message(error);
-              if (
-                hasEssays &&
-                isAxiosError(error) &&
-                error.response?.status === 400 &&
-                (detail.includes(
-                  "Unrecognized key(s) in object: 'essayGrading'",
-                ) ||
-                  /questions\.\d+\.type .*received 'essay'/.test(detail))
-              ) {
-                const explanation =
-                  "API đang kết nối chưa hỗ trợ câu tự luận. Cập nhật backend hoặc trỏ web tới API tương thích rồi lưu lại. Nội dung vẫn còn trong trình soạn.";
-                setSaveError(explanation);
-                throw new Error(explanation);
-              }
-              throw error;
-            });
+            const r = await (e
+              ? api.patch("/exams/" + e._id, body, {
+                  headers: { "X-Exam-Version": version },
+                })
+              : api.post("/exams", body, {
+                  params: {
+                    folder:
+                      new URLSearchParams(location.search).get("folder") ||
+                      undefined,
+                  },
+                }));
             await draft
               .finish()
               .catch(() =>
@@ -448,7 +347,7 @@ function Form({ exam: e }: { exam?: Exam }) {
               );
             allowExit.current = true;
             nav("/app/exams/" + r.data._id);
-          }, "Đã lưu đề thi");
+          }, "Đã lưu bộ câu hỏi");
           wait(false);
         }}
       >
@@ -484,7 +383,6 @@ function Form({ exam: e }: { exam?: Exam }) {
                 show("cards");
                 if (!append) {
                   setTitle((v) => v || p.title?.slice(0, 200) || "");
-                  if (p.duration) setDuration(String(p.duration));
                   for (const key of [
                     "subject",
                     "gradeLevel",
@@ -559,7 +457,7 @@ function Form({ exam: e }: { exam?: Exam }) {
           )}
           {(problem || cardError) && <p role="alert">{problem || cardError}</p>}
           <div className="builder-layout">
-            <nav className="outline-panel" aria-label="Mục lục đề">
+            <nav className="outline-panel" aria-label="Mục lục câu hỏi">
               <input
                 type="search"
                 aria-label="Tìm câu hỏi"
@@ -622,7 +520,7 @@ function Form({ exam: e }: { exam?: Exam }) {
                 />
               </fieldset>
               <section className="panel editor-source">
-                <h2>Văn bản đề thi</h2>
+                <h2>Văn bản bộ câu hỏi</h2>
                 <small role="status">
                   {problem
                     ? "Chưa đồng bộ do lỗi cú pháp"
@@ -647,7 +545,7 @@ function Form({ exam: e }: { exam?: Exam }) {
                       .join("\n")}
                   </pre>
                   <textarea
-                    aria-label="Văn bản đề thi"
+                    aria-label="Văn bản bộ câu hỏi"
                     aria-describedby="source-help"
                     aria-invalid={!!problem}
                     wrap="off"
@@ -679,11 +577,11 @@ function Form({ exam: e }: { exam?: Exam }) {
           </div>
         </div>
         <fieldset className="panel" hidden={step !== 1} disabled={step !== 1}>
-          <h2>Thông tin đề</h2>
+          <h2>Thông tin chung</h2>
           <label>
-            Tên đề thi
+            Tên bộ câu hỏi
             <input
-              placeholder="Ví dụ, Kiểm tra giữa kỳ môn Toán"
+              placeholder="Ví dụ, Phân số và số thập phân"
               name="title"
               required
               maxLength={200}
@@ -729,7 +627,7 @@ function Form({ exam: e }: { exam?: Exam }) {
             />
           </label>
           <datalist id="purposes">
-            {["Kiểm tra định kỳ", "Ôn tập", "Luyện thi"].map((x) => (
+            {["Củng cố kiến thức", "Ôn tập", "Vận dụng"].map((x) => (
               <option key={x}>{x}</option>
             ))}
           </datalist>
@@ -742,7 +640,7 @@ function Form({ exam: e }: { exam?: Exam }) {
             />
           </label>
           <label>
-            Hướng dẫn làm bài
+            Hướng dẫn luyện tập
             <textarea
               name="instructions"
               maxLength={5000}
@@ -756,67 +654,34 @@ function Form({ exam: e }: { exam?: Exam }) {
           disabled={step !== 2}
         >
           <nav className="settings-map">
-            {[
-              "Chế độ",
-              "Quyền tham gia",
-              "Thời gian",
-              "Điểm",
-              "Đảo đề",
-              "Công bố",
-            ].map((label, i) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() =>
-                  document
-                    .querySelectorAll(".editor-config > section")
-                    [i]?.scrollIntoView({ block: "start" })
-                }
-              >
-                {label}
-              </button>
-            ))}
+            {["Quyền tham gia", "Điểm", "Xáo trộn", "Xếp hạng"].map(
+              (label, i) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() =>
+                    document
+                      .querySelectorAll(".editor-config > section")
+                      [i]?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  {label}
+                </button>
+              ),
+            )}
           </nav>
           <section className="panel">
-            <h2>Loại cấu hình</h2>
-            <label>
-              Chế độ
-              <select
-                name="mode"
-                value={mode}
-                onChange={(ev) => setMode(ev.target.value as typeof mode)}
-              >
-                <option value="test">Kiểm tra</option>
-                <option value="practice">Luyện tập</option>
-              </select>
-            </label>
+            <h2>Luyện tập theo nhịp riêng</h2>
             <p>
-              {mode === "practice"
-                ? "Học sinh nhận phản hồi đúng/sai ngay trên thiết bị. Điểm tính theo lần trả lời đầu tiên. Bạn có thể chọn hiển thị đáp án và lời giải bên dưới."
-                : "Học sinh nộp toàn bộ bài trước khi xem kết quả."}
+              Người học nhận phản hồi sau mỗi câu. Điểm chỉ tính lần trả lời đầu
+              tiên. Câu sai và câu bỏ qua có thể ôn lại sau khi hoàn thành.
             </p>
-            {hasEssays && mode === "test" && (
-              <p>
-                Giáo viên chấm và xác nhận điểm từng câu tự luận sau khi học
-                sinh nộp bài.
-              </p>
-            )}
-            {mode === "practice" && (
-              <label className="check">
-                <input
-                  name="retryWrong"
-                  type="checkbox"
-                  defaultChecked={e?.settings.retryWrong}
-                />
-                Luyện lại câu sai hoặc bỏ qua sau khi hoàn thành
-              </label>
-            )}
           </section>
           <section className="panel">
             <h2>Quyền tham gia</h2>{" "}
             <p>
-              Đề theo lớp dành cho thành viên đã đăng nhập. Đề tự do cho phép
-              tham gia qua liên kết hoặc mã đề.
+              Bộ câu hỏi theo lớp dành cho thành viên đã đăng nhập. Bộ câu hỏi
+              công khai cho phép tham gia qua liên kết hoặc mã luyện tập.
             </p>
             <label>
               Ai được phép làm?
@@ -890,67 +755,6 @@ function Form({ exam: e }: { exam?: Exam }) {
                 {names.allowGuest}
               </label>
             )}
-          </section>
-          <section className="panel">
-            <h2>Thời gian và số lượt</h2>
-            <small>
-              Múi giờ {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            </small>
-            <p>
-              Bài tự nộp khi hết thời gian làm bài hoặc đến giờ đóng đề, tùy mốc
-              nào đến trước. Mỗi lần bắt đầu bài mới dùng một lượt.
-            </p>
-            <div className="fields">
-              <label>
-                Thời gian (phút)
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  max="1440"
-                  name="duration"
-                  value={duration}
-                  onChange={(ev) => setDuration(ev.target.value)}
-                />
-              </label>
-              <label>
-                Số lần làm bài
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]+"
-                  required
-                  name="attemptLimit"
-                  value={limit}
-                  aria-invalid={!validLimit}
-                  aria-describedby="limit-hint"
-                  onChange={(ev) => setLimit(ev.target.value)}
-                />
-                <small id="limit-hint" aria-live="polite">
-                  {!validLimit
-                    ? "Nhập số nguyên không âm trong phạm vi số nguyên an toàn."
-                    : Number(limit) === 0
-                      ? "Không giới hạn lượt làm bài"
-                      : "Nhập 0 để không giới hạn lượt làm bài."}
-                </small>
-              </label>
-              <label>
-                Mở đề
-                <input
-                  name="startAt"
-                  type="datetime-local"
-                  defaultValue={localDate(e?.startAt)}
-                />
-              </label>
-              <label>
-                Đóng đề
-                <input
-                  name="endAt"
-                  type="datetime-local"
-                  defaultValue={localDate(e?.endAt)}
-                />
-              </label>
-            </div>
           </section>
           <section className="panel">
             <h2>Chia điểm</h2>
@@ -1118,8 +922,8 @@ function Form({ exam: e }: { exam?: Exam }) {
           <section className="panel">
             <h2>Đảo câu hỏi và đáp án</h2>
             <p>
-              Thứ tự được giữ suốt lượt làm. Đảo theo bộ chỉ đổi vị trí các phần
-              cùng bộ. Đánh số lại giúp mỗi phần có dãy số câu riêng.
+              Thứ tự được giữ trong cả phiên. Đảo theo bộ chỉ đổi vị trí các
+              phần cùng bộ. Đánh số lại giúp mỗi phần có dãy số câu riêng.
             </p>
             <label className="check">
               <input
@@ -1180,11 +984,10 @@ function Form({ exam: e }: { exam?: Exam }) {
             </label>
           </section>
           <section className="panel">
-            <h2>Công bố kết quả</h2>
+            <h2>Bảng xếp hạng</h2>
             <p>
-              Cho xem lại để học sinh đọc bài đã nộp. Đáp án và lời giải hiển
-              thị theo từng lựa chọn bên dưới. Bảng xếp hạng chỉ gồm lượt kiểm
-              tra.
+              Mỗi người có một vị trí theo điểm cao nhất. Nếu bằng điểm, phiên
+              ngắn hơn được ưu tiên.
             </p>
             <label className="check">
               <input
@@ -1192,17 +995,10 @@ function Form({ exam: e }: { exam?: Exam }) {
                 name="shareRanking"
                 defaultChecked={e?.settings.shareRanking}
               />
-              Chia sẻ bảng xếp hạng với người đã nộp bài khi công bố điểm
+              Chia sẻ bảng xếp hạng với người đã hoàn thành
             </label>
-            {checks([
-              "showScore",
-              "showCorrect",
-              "allowReview",
-              "showExplanation",
-            ])}
           </section>
         </fieldset>
-        {saveError && <p role="alert">{saveError}</p>}
         <div className="actions editor-bottom">
           {step > 0 && (
             <button type="button" onClick={() => go(step - 1)}>
@@ -1216,16 +1012,4 @@ function Form({ exam: e }: { exam?: Exam }) {
       </form>
     </div>
   );
-  function checks(keys: (keyof typeof names)[]) {
-    return keys.map((k) => (
-      <label key={k} className="check">
-        <input
-          type="checkbox"
-          name={k}
-          defaultChecked={(e?.settings || defaults)[k]}
-        />
-        {names[k]}
-      </label>
-    ));
-  }
 }

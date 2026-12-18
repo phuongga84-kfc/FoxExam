@@ -149,13 +149,6 @@ const essay = [
   "Đáp án tham khảo: Lập luận",
   "Thang điểm: Lý do: 2 điểm",
 ];
-const e = {
-  text: "Giải thích\n" + tf.join("\n"),
-  answer: "Lập luận\nLý do: 2 điểm",
-  type: "essay",
-  part: 0,
-};
-add("essay", essay, e);
 add(
   "mixed",
   [
@@ -175,7 +168,6 @@ add(
   a,
   { ...b, part: 1 },
   { text: "Một nửa", type: "short", answer: "1/2", part: 2 },
-  { ...e, part: 3 },
 );
 add(
   "scoped",
@@ -310,13 +302,6 @@ add(
   ],
   a,
 );
-add("missing-points", ["Phần I. Tự luận", "Câu 1. Phân tích đoạn văn."], {
-  text: "Phân tích đoạn văn.",
-  type: "essay",
-  answer: "",
-  part: 0,
-  warning: "Thiếu điểm tối đa",
-});
 add(
   "truth-style",
   [
@@ -482,6 +467,8 @@ test("Word recognition corpus", async () => {
     }
     const doc = await extract(bytes, noop),
       result = recognize(doc, noop);
+    if (name === "mixed")
+      assert.ok(result.warnings.some((w) => w.includes("bỏ qua")));
     if (name === "large")
       console.log("300 questions ms", performance.now() - start);
     stats.expected += expected.length;
@@ -502,9 +489,7 @@ test("Word recognition corpus", async () => {
         assert.equal(
           q.type === "boolean"
             ? states.map((v) => (v === null ? "?" : Number(v))).join("")
-            : (q.essay?.reference ??
-                q.accepted?.join("|") ??
-                q.correct.join(",")),
+            : (q.accepted?.join("|") ?? q.correct.join(",")),
           x.answer,
         );
         stats.answer++;

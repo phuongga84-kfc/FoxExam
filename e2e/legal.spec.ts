@@ -30,7 +30,7 @@ for (const [path, count] of [
           colorScheme === "dark" ? /dark/ : /^$/,
         );
         await expect(page.locator("body")).toContainText("20/12/2026");
-        await expect(page.locator("body")).toContainText("1.0");
+        await expect(page.locator("body")).toContainText("1.1");
         await expect(page.locator("body")).not.toContainText(
           /Quang Phươn(?!g)/,
         );
@@ -38,7 +38,10 @@ for (const [path, count] of [
           "Nguyễn Phạm Quang Phương",
         );
         await expect(page).toHaveTitle(/FoxExam/);
-        await expect(page.locator("meta[name=description]")).toHaveAttribute("content",/20\/12\/2026/);
+        await expect(page.locator("meta[name=description]")).toHaveAttribute(
+          "content",
+          /20\/12\/2026/,
+        );
         await fits(page);
         await page.screenshot({
           path:
@@ -53,7 +56,7 @@ for (const [path, count] of [
         const toc = page.locator('a[href^="#dieu-"]');
         await expect(toc).toHaveCount(count);
         if (!(await toc.first().isVisible()))
-          await page.getByRole("button",{name:"Mục lục"}).click();
+          await page.getByRole("button", { name: "Mục lục" }).click();
         await fits(page);
         await toc.nth(2).click();
         await expect(page).toHaveURL(/#dieu-3$/);
@@ -155,7 +158,7 @@ test("đăng ký, lịch sử chấp thuận và đăng nhập lại", async ({ 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.locator(".metrics")).toBeVisible();
+  await expect(page.locator(".sl-metrics")).toBeVisible();
   await expect(checks).toHaveCount(0);
 });
 
@@ -193,12 +196,12 @@ test("giao diện yêu cầu chấp thuận lại khi phiên báo thiếu xác n
   await page.goto("/app");
   const accept = page.getByRole("button", { name: "Xác nhận và tiếp tục" });
   await expect(accept).toBeDisabled();
-  await expect(page.locator(".metrics")).toHaveCount(0);
+  await expect(page.locator(".sl-metrics")).toHaveCount(0);
   await acceptLegal(page);
   const result = page.waitForResponse("**/api/legal/accept");
   await accept.click();
   const response = await result;
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON().consent).toEqual(consent);
-  await expect(page.locator(".metrics")).toBeVisible();
+  await expect(page.locator(".sl-metrics")).toBeVisible();
 });

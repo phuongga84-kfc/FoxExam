@@ -53,7 +53,6 @@ export function Rows({
 export function Dashboard({ stats = false }: { stats?: boolean }) {
   const [scope, filter] = useState("");
   const u = session((s) => s.user)!,
-    teacher = u.role === "teacher",
     q = useData<Stats>(
       "/statistics/" + (scope || u.role),
       !scope.endsWith("/"),
@@ -73,17 +72,9 @@ export function Dashboard({ stats = false }: { stats?: boolean }) {
     return <State loading={q.isLoading} error={q.error} retry={q.refetch} />;
   const metrics = [
     ["Lớp học", v.classes, BookOpen],
-    [
-      teacher ? "Học sinh" : "Đề chưa hoàn thành",
-      teacher ? v.students : v.unfinished,
-      Users,
-    ],
-    ["Đề thi", v.exams, Files],
-    [
-      teacher ? "Lượt làm bài" : "Bài đã nộp",
-      teacher ? v.count : v.completed,
-      ClipboardCheck,
-    ],
+    ["Học sinh", v.students, Users],
+    ["Bộ câu hỏi", v.exams, Files],
+    ["Phiên luyện tập", v.count, ClipboardCheck],
     ["Điểm trung bình", v.average?.toFixed(2) ?? "—", ChartColumn],
     ["Tỷ lệ hoàn thành", v.completion + "%", Target],
   ] as const;
@@ -101,97 +92,66 @@ export function Dashboard({ stats = false }: { stats?: boolean }) {
             })}
           </small>
           <h1>Xin chào, {u.fullName}!</h1>
-          <p>
-            {teacher
-              ? "Theo dõi lớp học và kết quả thi của học sinh."
-              : "Theo dõi bài thi và tiến độ học tập của bạn."}
-          </p>
+          <p>Theo dõi lớp học và tiến độ luyện tập của học sinh.</p>
         </div>
-        <Link
-          className="primary"
-          to={teacher ? "/app/exams/new" : "/app/classes"}
-        >
+        <Link className="primary" to="/app/exams/new">
           <Plus size={18} />
-          {teacher ? "Tạo đề thi" : "Tham gia lớp"}
+          Tạo bộ câu hỏi
         </Link>
       </header>
       <h2 className="overview-title">Tổng quan</h2>
       <Metrics metrics={metrics} />
       <div className="bento insights">
         <Insights data={v} />
-        {teacher && (
-          <>
-            <section className="panel">
-              <div className="section-title">
-                <h2>Đề thi gần đây</h2>
-                <Link to="/app/exams">Xem tất cả</Link>
-              </div>
-              {v.recentExams.length ? (
-                v.recentExams.map((r) => (
-                  <Link
-                    className="recent"
-                    key={r._id}
-                    to={"/app/exams/" + r._id}
-                  >
-                    <FileText size={19} />
-                    <strong>{r.title}</strong>
-                    <small>{labels[r.state || r.status || ""]}</small>
-                  </Link>
-                ))
-              ) : (
-                <Empty>
-                  Chưa có đề thi.{" "}
-                  <Link to="/app/exams/new">Tạo đề đầu tiên</Link>
-                </Empty>
-              )}
-            </section>
-            <section className="panel">
-              <h2>Thao tác nhanh</h2>
-              {(
-                [
-                  ["classes?create=1", "Tạo lớp học", School],
-                  ["exams", "Mở thư viện đề", Files],
-                  ["essays", "Chấm bài tự luận", PenLine],
-                  ["results", "Xem bảng điểm", ClipboardCheck],
-                ] as const
-              ).map(([path, name, I]) => (
-                <Link className="quick" key={path} to={"/app/" + path}>
-                  <I size={18} />
-                  {name}
-                  <ArrowUpRight size={15} />
-                </Link>
-              ))}
-            </section>
-          </>
-        )}
-        {[
-          [teacher ? "Lớp gần đây" : "Lớp của tôi", v.recentClasses, "classes"],
-          ...(!teacher ? [["Đề được giao", v.recentExams, "exams"]] : []),
-          ...(!teacher
-            ? [
-                ["Bài thi đang mở", v.open, "exams"],
-                ["Bài thi sắp diễn ra", v.upcoming, "exams"],
-              ]
-            : []),
-        ].map(([t, rows, base]) => (
-          <section className="panel" key={String(t)}>
-            <h2>{String(t)}</h2>
-            <Rows
-              rows={rows as Row[]}
-              to={(r) => "/app/" + base + "/" + r._id}
-              empty="Chưa có dữ liệu."
-            />
-          </section>
-        ))}
-        {!teacher && (
+        <>
           <section className="panel">
-            <h2>Bài thi đã hoàn thành</h2>
-            <Rows
-              rows={v.finished}
-              to={(r) => "/result/" + r._id}
-              empty="Chưa có bài đã nộp."
-            />
+            <div className="section-title">
+              <h2>Bộ câu hỏi gần đây</h2>
+              <Link to="/app/exams">Xem tất cả</Link>
+            </div>
+            {v.recentExams.length ? (
+              v.recentExams.map((r) => (
+                <Link className="recent" key={r._id} to={"/app/exams/" + r._id}>
+                  <FileText size={19} />
+                  <strong>{r.title}</strong>
+                  <small>{labels[r.state || r.status || ""]}</small>
+                </Link>
+              ))
+            ) : (
+              <Empty>
+                Chưa có bộ câu hỏi.{" "}
+                <Link to="/app/exams/new">Tạo bộ câu hỏi đầu tiên</Link>
+              </Empty>
+            )}
           </section>
+          <section className="panel">
+            <h2>Thao tác nhanh</h2>
+            {(
+              [
+                ["classes?create=1", "Tạo lớp học", School],
+                ["exams", "Mở thư viện đề", Files],
+                ["results", "Xem bảng điểm", ClipboardCheck],
+              ] as const
+            ).map(([path, name, I]) => (
+              <Link className="quick" key={path} to={"/app/" + path}>
+                <I size={18} />
+                {name}
+                <ArrowUpRight size={15} />
+              </Link>
+            ))}
+          </section>
+        </>
+        {[["Lớp gần đây", v.recentClasses, "classes"]].map(
+          ([t, rows, base]) => (
+            <section className="panel" key={String(t)}>
+              <h2>{String(t)}</h2>
+              <Rows
+                rows={rows as Row[]}
+                to={(r) => "/app/" + base + "/" + r._id}
+                empty="Chưa có dữ liệu."
+              />
+            </section>
+          ),
         )}
         <section className="panel">
           <h2>Hoạt động gần đây</h2>
@@ -200,7 +160,9 @@ export function Dashboard({ stats = false }: { stats?: boolean }) {
               <strong>
                 {a.name} · {a.title}
               </strong>
-              <small>{a.status === "active" ? "Đang thi" : "Đã nộp"}</small>
+              <small>
+                {a.status === "active" ? "Đang luyện tập" : "Đã hoàn thành"}
+              </small>
             </div>
           ))}
           {!v.activity.length && <Empty>Chưa có hoạt động.</Empty>}
@@ -244,7 +206,7 @@ function Report({
           {scope && (
             <FilterSelect
               key={scope.split("/")[0]}
-              label={scope.startsWith("classes") ? "Lớp học" : "Đề thi"}
+              label={scope.startsWith("classes") ? "Lớp học" : "Bộ câu hỏi"}
               path={"/" + scope.split("/")[0]}
               name="scope"
               onChange={(id) =>
@@ -258,7 +220,7 @@ function Report({
       {v && (
         <div className="bento insights">
           <section className="panel">
-            <h2>Tiến độ nộp bài</h2>
+            <h2>Tiến độ học tập</h2>
             <div className="report-number">{v.completion}%</div>
             <progress
               value={v.completion}
@@ -266,7 +228,7 @@ function Report({
               aria-label="Tỷ lệ hoàn thành"
             />
             <p>
-              {v.completed} / {v.count} lượt đã nộp
+              {v.completed} / {v.count} phiên đã hoàn thành
             </p>
           </section>
           <section className="panel">

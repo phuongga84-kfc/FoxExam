@@ -1,6 +1,6 @@
 import { consent } from "./consent";
 import { test, expect, type BrowserContext } from "@playwright/test";
-test("Smart Learning", async ({ browser, baseURL }) => {
+test("Tổng quan, phản hồi máy chủ và ôn tập", async ({ browser, baseURL }) => {
   test.setTimeout(180000);
   const salt = Date.now();
   const context = () =>
@@ -44,22 +44,12 @@ test("Smart Learning", async ({ browser, baseURL }) => {
     instructions: "",
     classIds: [],
     examType: "public",
-    duration: 30,
-    startAt: null,
-    endAt: null,
     maxScore: 10,
     passScore: 5,
     settings: {
-      mode: "practice",
       allowGuest: true,
-      attemptLimit: 5,
       shuffleQuestions: false,
       shuffleAnswers: false,
-      showScore: true,
-      showCorrect: true,
-      showExplanation: true,
-      allowReview: true,
-      retryWrong: true,
     },
     questions: Array.from({ length: 6 }, (_, i) => ({
       topic: "Phương trình",
@@ -73,18 +63,6 @@ test("Smart Learning", async ({ browser, baseURL }) => {
   };
   const exam = await call(t, "/exams", paper, token);
   await call(t, "/exams/" + exam._id + "/publish", {}, token);
-  const other = await context(),
-    teacher = await login(other, "teacher", 2);
-  const official = await call(
-    other,
-    "/exams",
-    {
-      ...paper,
-      settings: { ...paper.settings, mode: "test", retryWrong: false },
-    },
-    teacher,
-  );
-  await call(other, "/exams/" + official._id + "/publish", {}, teacher);
   const hidden = await call(
     t,
     "/exams",
@@ -117,8 +95,6 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       ],
       settings: {
         ...paper.settings,
-        showCorrect: false,
-        showExplanation: false,
       },
     },
     token,
@@ -138,7 +114,10 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       );
     if (student) await smart("settings", { goal: 5, rank: i === 5 });
     const run = (
-      await post("/exams/" + exam._id + "/start", { consent, guestName: "An Nguyễn" })
+      await post("/exams/" + exam._id + "/start", {
+        consent,
+        guestName: "An Nguyễn",
+      })
     )._id;
     const path = "/attempts/" + run;
     if (i === 0 || i === 5) {
@@ -160,7 +139,7 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       });
       await p.goto("/attempt/" + run);
       await p.getByRole("radio").first().waitFor();
-      // Hold the first response until both feedback and the next question are visible.
+      // Feedback must wait for the server.
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -218,9 +197,15 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .nth(j === 5 ? 1 : 0)
           .check();
         if (student && j === 0)
-          await expect.poll(() => p.evaluate(() => (window as any).tones)).toBeGreaterThan(0);
+          await expect
+            .poll(() => p.evaluate(() => (window as any).tones))
+            .toBeGreaterThan(0);
         if (student && j === 0) await p.getByLabel("Đánh dấu câu hỏi").click();
         await p.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+        if (student && j === 0) {
+          await expect(p.locator(".response")).toHaveCount(0);
+          release();
+        }
         await expect(
           p.getByRole("heading", {
             name: j === 5 ? "Chưa chính xác" : "Chính xác!",
@@ -234,10 +219,14 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           if (student) expect(tones).toBeGreaterThan(0);
           else expect(tones).toBe(0);
         }
-        await expect(p.locator(".response")).toContainText("Trừ 1 rồi chia hai vế cho 2.");
+        await expect(p.locator(".response")).toContainText(
+          "Trừ 1 rồi chia hai vế cho 2.",
+        );
         if (j === 2 || j === 4) {
           await expect(p.locator(".response .party i")).toHaveCount(22);
-          await expect(p.locator(".chain small")).toHaveText("Kỷ lục " + (j + 1));
+          await expect(p.locator(".chain small")).toHaveText(
+            "Kỷ lục " + (j + 1),
+          );
         }
         if (j === 2) {
           await expect
@@ -257,16 +246,19 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .click();
         if (student && j === 0) {
           await expect(p.getByText("Câu 2", { exact: true })).toBeVisible();
-          release();
         }
       }
       await p.waitForURL("**/result/*");
       await expect(p.getByText("Hoàn thành luyện tập")).toBeVisible();
-      await expect(p.getByRole("link", {name:"Luyện tập lại"})).toHaveAttribute("href", "/join/" + exam.code);
+      await expect(
+        p.getByRole("link", { name: "Luyện tập lại" }),
+      ).toHaveAttribute("href", "/join/" + exam.code);
       if (student) {
         await expect(p.getByText(/XP trong lượt này/)).toBeVisible();
         await shot("04-summary");
         await p.goto("/app/smart");
+        await expect(p).toHaveURL(/\/app$/);
+        await expect(p.getByText("Theo dạng câu hỏi")).toBeVisible();
         await expect(
           p.getByText("Mục tiêu hôm nay", { exact: true }),
         ).toBeVisible();
@@ -282,7 +274,9 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .getByRole("button", { name: "Sổ tay", exact: true })
           .first()
           .click();
-        await expect(p.getByText(/câu từ bài đã nộp/)).toBeVisible();
+        await expect(
+          p.getByText(/câu từ các phiên đã hoàn thành/),
+        ).toBeVisible();
         await shot("07-notebook");
         await p.getByRole("button", { name: "Ôn câu này" }).first().click();
         await p.getByRole("radio").first().check();
@@ -323,7 +317,9 @@ test("Smart Learning", async ({ browser, baseURL }) => {
           .getByRole("button", { name: "Sổ tay", exact: true })
           .first()
           .click();
-        await expect(p.getByText(/câu từ bài đã nộp/)).toBeVisible();
+        await expect(
+          p.getByText(/câu từ các phiên đã hoàn thành/),
+        ).toBeVisible();
         await p.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
         console.log(
           "axe notebook",
@@ -423,88 +419,61 @@ test("Smart Learning", async ({ browser, baseURL }) => {
       await call(t, "/exams/" + exam._id + "/publish", {}, token);
     }
     if (i === 0 || i === 5) {
-      for (const item of [hidden, official]) {
+      for (const item of [hidden]) {
         const url =
           "/attempts/" +
           (
             await post("/exams/" + item._id + "/start", {
-              consent, guestName: "An Nguyễn",
+              consent,
+              guestName: "An Nguyễn",
             })
           )._id;
         const view = await post(url);
         expect(view.questions[0].grading).toBeUndefined();
-        if (item === hidden) {
-          const room = await c.newPage();
-          room.setDefaultTimeout(8000);
-          let resume!: () => void;
-          const held = new Promise<void>((resolve) => {
-            resume = resolve;
-          });
-          await room.route("**/practice", async (route) => {
-            await held;
-            await route.continue();
-          });
-          await room.goto(url.replace("/attempts/", "/attempt/"));
-          try {
-            for (let j = 0; j < 4; j++) {
-              if (j === 0) await room.getByRole("radio").nth(1).check();
-              if (j === 1) await room.getByLabel("Trả lời ngắn").fill("0,5");
-              if (j === 2)
-                for (const [k, name] of [
-                  "Đúng",
-                  "Sai",
-                  "Đúng",
-                  "Sai",
-                ].entries())
-                  await room
-                    .locator(".truth-row")
-                    .nth(k)
-                    .getByRole("button", { name, exact: true })
-                    .click();
-              if (j === 3)
-                for (const k of [2, 0])
-                  await room.getByRole("checkbox").nth(k).check();
+        expect(view.questions[0].check).toBeUndefined();
+        const room = await c.newPage();
+        room.setDefaultTimeout(8000);
+        await room.goto(url.replace("/attempts/", "/attempt/"));
+        for (let j = 0; j < 4; j++) {
+          if (j === 0) await room.getByRole("radio").nth(1).check();
+          if (j === 1) await room.getByLabel("Trả lời ngắn").fill("0,5");
+          if (j === 2)
+            for (const [k, name] of ["Đúng", "Sai", "Đúng", "Sai"].entries())
               await room
-                .getByRole("button", { name: "Kiểm tra", exact: true })
+                .locator(".truth-row")
+                .nth(k)
+                .getByRole("button", { name, exact: true })
                 .click();
-              await expect(
-                room.getByRole("heading", {
-                  name: j ? "Chính xác!" : "Chưa chính xác",
-                }),
-              ).toBeVisible();
-              await expect(room.locator(".response")).not.toContainText(
-                "Đáp án:",
-              );
-              if (j < 3)
-                await room
-                  .getByRole("button", { name: "Câu tiếp theo" })
-                  .click();
-            }
-            expect((await post(url)).checked).toHaveLength(0);
-          } finally {
-            resume();
-          }
-          await room.getByRole("button", { name: "Hoàn thành" }).click();
-          await room.waitForURL("**/result/*");
-          expect((await post(url + "/result")).correctCount).toBe(3);
-          await room.close();
-          const f = await post(url + "/practice", {
-            index: 0,
-            action: "check",
-            answer: [1],
-          });
-          expect(f.key).toEqual([]);
-          expect(f.explanation).toBe("");
-        } else {
-          expect(view.questions[0].check).toBeUndefined();
-          expect(view.practice).toBe(false);
-          expect(view.combo).toBeUndefined();
+          if (j === 3)
+            for (const k of [2, 0])
+              await room.getByRole("checkbox").nth(k).check();
+          await room
+            .getByRole("button", { name: "Kiểm tra", exact: true })
+            .click();
+          await expect(
+            room.getByRole("heading", {
+              name: j ? "Chính xác!" : "Chưa chính xác",
+            }),
+          ).toBeVisible();
+          await expect(room.locator(".response")).toContainText("Đáp án:");
+          if (j < 3)
+            await room.getByRole("button", { name: "Câu tiếp theo" }).click();
         }
+        expect((await post(url)).checked).toHaveLength(4);
+        await room.getByRole("button", { name: "Hoàn thành" }).click();
+        await room.waitForURL("**/result/*");
+        expect((await post(url + "/result")).correctCount).toBe(3);
+        await room.close();
+        const f = await post(url + "/practice", {
+          index: 0,
+          action: "check",
+          answer: [1],
+        });
+        expect(f.key.length).toBeGreaterThan(0);
       }
     }
     await c.close();
   }
   await call(t, "/exams/" + exam._id + "/unpublish", {}, token);
   await t.close();
-  await other.close();
 });

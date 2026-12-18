@@ -68,53 +68,58 @@ export function ExamLibrary() {
       ];
     const published = e.status === "published";
     return [
-      {
-        label: published ? "Hủy xuất bản" : "Xuất bản",
-        run: () =>
-          task(
-            () => api.post(path + (published ? "/unpublish" : "/publish")),
-            published ? "Đã hủy xuất bản" : "Đã xuất bản",
-          ),
-      },
-      {
-        label: "Sao chép liên kết",
-        run: () =>
-          task(
-            () =>
-              navigator.clipboard.writeText(
-                location.origin +
-                  (e.examType === "public" ? "/join/" + e.code : "/app" + path),
-              ),
-            "Đã sao chép liên kết",
-          ),
-      },
-      { label: "Xem chi tiết", run: () => nav("/app" + path) },
-      ...(e.hasEssay || e.pending
+      ...(!e.legacy
         ? [
             {
-              label: "Chấm tự luận",
-              run: () => nav("/app" + path + "?grading"),
+              label: published ? "Hủy xuất bản" : "Xuất bản",
+              run: () =>
+                task(
+                  () =>
+                    api.post(path + (published ? "/unpublish" : "/publish")),
+                  published ? "Đã hủy xuất bản" : "Đã xuất bản",
+                ),
+            },
+            {
+              label: "Sao chép liên kết",
+              run: () =>
+                task(
+                  () =>
+                    navigator.clipboard.writeText(
+                      location.origin +
+                        (e.examType === "public"
+                          ? "/join/" + e.code
+                          : "/app" + path),
+                    ),
+                  "Đã sao chép liên kết",
+                ),
             },
           ]
         : []),
-      { label: "Chỉnh sửa", run: () => nav("/app" + path + "/edit") },
+      { label: "Xem chi tiết", run: () => nav("/app" + path) },
+      ...(!e.legacy
+        ? [{ label: "Chỉnh sửa", run: () => nav("/app" + path + "/edit") }]
+        : []),
+      ...(e.canCopy
+        ? [
+            {
+              label: "Nhân bản",
+              run: () =>
+                task(async () => {
+                  const r = await api.post(path + "/copy");
+                  nav("/app/exams/" + r.data._id);
+                }, "Đã nhân bản"),
+            },
+          ]
+        : []),
       {
-        label: "Nhân bản",
-        run: () =>
-          task(async () => {
-            const r = await api.post(path + "/copy");
-            nav("/app/exams/" + r.data._id);
-          }, "Đã nhân bản"),
-      },
-      {
-        label: "Xóa đề",
+        label: "Xóa bộ câu hỏi",
         run: () => {
-          if (window.confirm("Chuyển đề này vào thùng rác?"))
+          if (window.confirm("Chuyển bộ câu hỏi này vào thùng rác?"))
             return task(async () => {
               await api.delete(path);
               choose((ids) => ids.filter((id) => id !== e._id));
               setPage(1);
-            }, "Đã chuyển đề vào thùng rác");
+            }, "Đã chuyển bộ câu hỏi vào thùng rác");
         },
       },
     ];
@@ -189,7 +194,7 @@ export function ExamLibrary() {
   }
   return (
     <>
-      <Head title="Thư viện đề thi">
+      <Head title="Thư viện bộ câu hỏi">
         <div className="actions">
           {!trash && !folder && (
             <button onClick={() => create(true)}>
@@ -202,7 +207,7 @@ export function ExamLibrary() {
             to={"/app/exams/new" + (folder ? "?folder=" + folder : "")}
           >
             <Plus size={17} />
-            Tạo đề thi
+            Tạo bộ câu hỏi
           </Link>
         </div>
       </Head>
@@ -282,7 +287,7 @@ export function ExamLibrary() {
             <select value={sort} onChange={(e) => order(e.target.value)}>
               <option value="">Mới cập nhật</option>
               <option value="title">Tên A–Z</option>
-              <option value="count">Nhiều lượt làm</option>
+              <option value="count">Nhiều phiên luyện tập</option>
             </select>
           </label>
         </div>
@@ -407,7 +412,7 @@ export function ExamLibrary() {
                 <thead>
                   <tr>
                     <th>Chọn</th>
-                    <th>Tên đề</th>
+                    <th>Tên bộ câu hỏi</th>
                     <th>Lượt làm</th>
                     <th>Trạng thái</th>
                     <th>Ai được phép làm?</th>
@@ -445,9 +450,6 @@ export function ExamLibrary() {
                       <td>
                         <Link to={"/app/exams/" + e._id}>
                           <FileText size={15} /> {e.title}{" "}
-                          {e.pending ? (
-                            <small> · {e.pending} bài chờ chấm</small>
-                          ) : null}
                         </Link>
                         <button
                           className="exam-options"
@@ -464,7 +466,9 @@ export function ExamLibrary() {
                       </td>
                       <td>{e.participants}</td>
                       <td>
-                        <Status value={e.state}>{labels[e.state]}</Status>
+                        <Status value={e.state}>
+                          {e.legacy ? "Lịch sử" : labels[e.state]}
+                        </Status>
                       </td>
                       <td>
                         {e.examType === "class"
@@ -481,10 +485,10 @@ export function ExamLibrary() {
             </div>
           )}
           {!!list.data.exams.length && !rows.length && (
-            <Empty>Không có đề phù hợp trên trang này.</Empty>
+            <Empty>Không có bộ câu hỏi phù hợp trên trang này.</Empty>
           )}
           {!list.data.total && (
-            <Empty>Không tìm thấy thư mục hoặc đề thi.</Empty>
+            <Empty>Không tìm thấy thư mục hoặc bộ câu hỏi.</Empty>
           )}
           <Pager
             page={page}
@@ -533,7 +537,7 @@ export function ExamLibrary() {
         >
           {menuActions(menu.exam).map((item) => (
             <button
-              className={item.label === "Xóa đề" ? "danger" : ""}
+              className={item.label === "Xóa bộ câu hỏi" ? "danger" : ""}
               role="menuitem"
               key={item.label}
               onClick={() => {
@@ -549,8 +553,7 @@ export function ExamLibrary() {
                       "Chỉnh sửa": Pencil,
                       "Nhân bản": Copy,
                       "Sao chép liên kết": Link2,
-                      "Chấm tự luận": ClipboardCheck,
-                      "Xóa đề": Trash2,
+                      "Xóa bộ câu hỏi": Trash2,
                     } as Record<string, typeof Eye>
                   )[item.label] ?? Send;
                 return <Icon size={16} aria-hidden />;

@@ -53,7 +53,7 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
   await expect(page).toHaveURL(/\/app$/);
   await page.goto("/app/exams/new");
   const file = page.locator('input[accept*=".docx"]');
-  const source = page.getByRole("textbox", { name: "Văn bản đề thi" });
+  const source = page.getByRole("textbox", { name: "Văn bản bộ câu hỏi" });
 
   async function confirmImport(count: number) {
     const dialog = page.locator(".word-import");
@@ -114,12 +114,11 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
       .click();
     await expect(source).toHaveValue(before);
     await page.getByRole("button", { name: "Tiếp tục" }).click();
-    await expect(page.getByLabel("Tên đề thi")).toHaveValue("SỬ - FULL");
+    await expect(page.getByLabel("Tên bộ câu hỏi")).toHaveValue("SỬ - FULL");
     await page.getByRole("button", { name: "Tiếp tục" }).click();
-    await expect(page.getByLabel("Thời gian (phút)")).toHaveValue("40");
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Hủy", exact: true }).click();
-    await page.getByRole("link", { name: "Tạo đề thi" }).click();
+    await page.getByRole("link", { name: "Tạo bộ câu hỏi" }).click();
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -131,11 +130,10 @@ test("nhập nguyên đề gốc và lưu đề ôn tập mới", async ({ page 
   expect(paper.sections.map((s) => s.count)).toEqual([12, 4]);
   expect(paper.questions.every((q) => q.explanation.length > 0)).toBe(true);
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await expect(page.getByLabel("Tên đề thi")).toHaveValue(
+  await expect(page.getByLabel("Tên bộ câu hỏi")).toHaveValue(
     "Đề ôn tập Lịch sử — Đối ngoại Việt Nam và Hồ Chí Minh",
   );
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await expect(page.getByLabel("Thời gian (phút)")).toHaveValue("30");
   await page.getByLabel("Ai được phép làm?").selectOption("public");
   await page.getByRole("button", { name: "Lưu bản nháp" }).click();
   await page.getByRole("link", { name: "Chỉnh sửa" }).click();

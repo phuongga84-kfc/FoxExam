@@ -64,11 +64,11 @@ const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 async function read(p: Page) {
   const cards = p.locator(".exam-question");
-  await expect(cards).toHaveCount(30);
+  await expect(cards).toHaveCount(1);
   return cards.evaluateAll((els) =>
     els.map((el) => ({
       number: el.querySelector("header strong")!.textContent,
-      text: el.querySelector("h2[id]")!.textContent!.trim(),
+      text: el.querySelector("h2")!.textContent!.trim(),
       letters: [...el.querySelectorAll(".exam-letter")]
         .map((e) => e.textContent)
         .join(""),
@@ -84,25 +84,19 @@ async function publish(page: Page, practice = false, mixQ = true, mixA = true) {
   mkdirSync(dir, { recursive: true });
   await login(page, 0);
   await page.goto("/app/exams/new");
-  await page.getByLabel("Văn bản đề thi").fill(input);
+  await page.getByLabel("Văn bản bộ câu hỏi").fill(input);
   await button(page, "Tiếp tục").click();
-  await page.getByLabel("Tên đề thi").fill("Fox Shuffle " + stamp);
+  await page.getByLabel("Tên bộ câu hỏi").fill("Fox Shuffle " + stamp);
   await button(page, "Tiếp tục").click();
   await page.getByLabel("Ai được phép làm?").selectOption("public");
-  if (practice)
-    await page.locator("select[name=mode]").selectOption("practice");
   await page.locator("[name=shuffleQuestions]").setChecked(mixQ);
   await page.locator("[name=shuffleAnswers]").setChecked(mixA);
-  await expect(
-    page.getByText("Không giới hạn lượt làm bài", { exact: true }),
-  ).toBeVisible();
   const created = page.waitForResponse(
     (r) => r.url().endsWith("/api/exams") && r.request().method() === "POST",
     { timeout: 15000 },
   );
   await button(page, "Lưu bản nháp").click();
   const exam = await (await created).json();
-  assert.equal(exam.settings.attemptLimit, 0);
   assert.equal(exam.settings.shuffleQuestions, mixQ);
   assert.equal(exam.settings.shuffleAnswers, mixA);
   assert.equal(exam.questions.length, 30);
@@ -148,15 +142,15 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
     for (const i of range(n ? 20 : 2)) {
       const load = p.waitForResponse(
         (r) => /\/api\/attempts\/[^/?]+$/.test(r.url()) && r.status() === 200,
-        { timeout: 20000 },
+        { timeout: 120000 },
       );
       if (!n) await acceptLegal(p);
-      await button(p, "Bắt đầu làm bài").click();
+      await button(p, "Bắt đầu luyện tập").click();
       const run = await (await load).json(),
         qs: any[] = run.questions;
       assert.ok(!attempts.has(run._id));
       attempts.add(run._id);
-      const dom = await read(p);
+      const dom = qs.map((q) => ({ text: q.text, options: q.options }));
       const ids = qs.map((q) => q.questionId);
       assert.equal(new Set(ids).size, 30);
       if (i)
@@ -183,14 +177,6 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
         assert.equal(q.text, src.text);
         assert.deepEqual([...q.optionIds].sort(), [...src.optionIds].sort());
         assert.equal(new Set(q.optionIds).size, src.options.length);
-        assert.deepEqual(dom[k], {
-          text: src.text,
-          letters: k < 20 ? "ABCD" : "",
-          number: "Câu " + String(k + 1).padStart(2, "0"),
-          options: q.optionIds.map(
-            (id: string) => src.options[src.optionIds.indexOf(id)],
-          ),
-        });
         if (k >= 20) assert.deepEqual(q.optionIds, src.optionIds);
         else if (i)
           assert.notDeepEqual(
@@ -226,28 +212,16 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
         if (ok) earned += q.points;
         return ok ? src.accepted[0] : "999";
       });
-      const cards = p.locator(".exam-question");
       if (n === 1 && !i) {
-        const first = cards.first().locator(".exam-option").first();
-        const top = (await first.boundingBox())!.y;
-        const clock = await p.getByRole("timer").innerText();
-        await first.click();
-        expect(Math.abs((await first.boundingBox())!.y - top)).toBeLessThan(3);
-        await expect(p.getByText("Đã đồng bộ")).toBeVisible();
+        const first = await read(p);
+        await p.getByRole("radio").nth(1).check();
         await p.context().setOffline(true);
-        await cards.first().locator(".exam-option").nth(1).click();
-        await expect(
-          p.getByText(/Mất kết nối|ngoại tuyến|mất mạng/i),
-        ).toBeVisible();
+        await button(p, "Kiểm tra").click();
+        await expect(p.getByRole("alert")).toBeVisible();
         await p.context().setOffline(false);
-        await expect(p.getByText("Đã đồng bộ")).toBeVisible();
-        await button(p, "Câu tiếp theo").click();
-        await button(p, "Câu trước").click();
-        assert.deepEqual(await read(p), dom);
-        await expect(p.getByRole("timer")).not.toHaveText(clock);
         for (const width of [1366, 768, 360, 390, 430]) {
           await p.setViewportSize({ width, height: 844 });
-          assert.deepEqual(await read(p), dom);
+          assert.deepEqual(await read(p), first);
           assert.ok(
             await p.evaluate(
               () => document.documentElement.scrollWidth <= innerWidth,
@@ -256,59 +230,39 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
           await p.screenshot({ path: dir + width + ".png" });
         }
         await p.reload();
-        assert.deepEqual(await read(p), dom);
-        await expect(cards.first().getByRole("radio").nth(1)).toBeChecked();
-        const url = p.url(),
-          storageState = await p.context().storageState();
-        await own.close();
-        p = await browser.newPage({ baseURL, storageState });
-        monitor();
-        await p.goto(url);
-        assert.deepEqual(await read(p), dom);
-        await expect(
-          p.locator(".exam-question").first().getByRole("radio").nth(1),
-        ).toBeChecked();
+        assert.deepEqual(await read(p), first);
+        await expect(p.getByRole("radio").nth(1)).toBeChecked();
       }
-      await p.locator(".exam-question").evaluateAll(
-        async (els, opts) => {
-          for (const [j, el] of els.entries()) {
-            const a = opts.choices[j];
-            if (a == null) continue;
-            if (j < 20) {
-              const buttons = el.querySelectorAll<HTMLElement>(".exam-option");
-              if (opts.change) buttons[(a + 1) % 4].click();
-              buttons[a].click();
-            } else if (j < 25) {
-              for (const [t, v] of a.entries()) {
-                el.querySelectorAll<HTMLButtonElement>(".truth-row button")[
-                  2 * t + v
-                ].click();
-                await new Promise((resolve) => setTimeout(resolve, 0));
-              }
-            } else {
-              const field = el.querySelector("input")!;
-              Object.getOwnPropertyDescriptor(
-                HTMLInputElement.prototype,
-                "value",
-              )!.set!.call(field, a);
-              field.dispatchEvent(new Event("input", { bubbles: true }));
-            }
-          }
-        },
-        { choices, change: mode === "change" },
-      );
-      await expect(p.locator(".exam-info")).toContainText(
-        (mode === "skip" ? 0 : 30) + "/30",
-      );
-      await button(p, "Nộp bài").click();
       const result = p.waitForResponse(
         (r) => r.url().endsWith("/" + run._id + "/result"),
-        { timeout: 20000 },
+        { timeout: 120000 },
       );
-      await p
-        .getByRole("dialog")
-        .getByRole("button", { name: "Xác nhận" })
-        .click();
+      for (const [k, v] of choices.entries()) {
+        await expect(p.locator(".exam-question h2")).toHaveText(qs[k].text);
+        const [shown] = await read(p);
+        assert.deepEqual(shown.options, qs[k].options);
+        assert.equal(shown.number, "Câu " + (k + 1));
+        if (v === null) {
+          await button(p, "Bỏ qua").click();
+          continue;
+        }
+        if (typeof v === "number") {
+          if (mode === "change")
+            await p
+              .getByRole("radio")
+              .nth((v + 1) % 4)
+              .check();
+          await p.getByRole("radio").nth(v).check();
+        } else if (Array.isArray(v)) {
+          for (const [j, value] of v.entries())
+            await p
+              .locator(".truth-row button")
+              .nth(2 * j + value)
+              .click();
+        } else await p.getByLabel("Trả lời ngắn").fill(v);
+        await button(p, "Kiểm tra").click();
+        await button(p, k === 29 ? "Hoàn thành" : "Câu tiếp theo").click();
+      }
       const res = await (await result).json();
       await expect(p.locator(".result-summary")).toBeVisible();
       const expected = Math.round((100 * exam.maxScore * earned) / total) / 100;
@@ -321,18 +275,18 @@ test("mixed 5 x 20 + guest", async ({ page, browser, baseURL }) => {
           mode,
           expected,
           score: res.score,
-          used: res.attemptsUsed,
           choices,
           order: qs.map((q) => [q.questionId, ...q.optionIds]),
         }) + "\n",
       );
       assert.equal(res.score, expected);
-      assert.equal(res.attemptsUsed, i + 1);
       assert.equal(res.canStart, true);
       prev = qs;
       console.log(n, i + 1, mode, res.score);
       if (i < (n ? 19 : 1))
-        await p.getByRole("link", { name: "Làm lại đề", exact: true }).click();
+        await p
+          .getByRole("link", { name: "Luyện tập lại", exact: true })
+          .click();
     }
     await p.close();
   }
@@ -356,9 +310,14 @@ for (const [mixQ, mixA] of [
         (r) => /\/api\/attempts\/[^/?]+$/.test(r.url()) && r.ok(),
       );
       await acceptLegal(p);
-      await button(p, "Bắt đầu làm bài").click();
+      await button(p, "Bắt đầu luyện tập").click();
       const run = await (await load).json(),
-        dom = await read(p);
+        dom = [];
+      for (const q of run.questions) {
+        await expect(p.locator(".exam-question h2")).toHaveText(q.text);
+        dom.push((await read(p))[0]);
+        await button(p, "Bỏ qua").click();
+      }
       const ids = (q: any[]) => q.map((v) => v.questionId);
       if (!mixQ) assert.deepEqual(ids(run.questions), ids(exam.questions));
       else if (i) assert.notDeepEqual(ids(run.questions), ids(prev));
@@ -381,11 +340,6 @@ for (const [mixQ, mixA] of [
           );
       });
       prev = run.questions;
-      await button(p, "Nộp bài").click();
-      await p
-        .getByRole("dialog")
-        .getByRole("button", { name: "Xác nhận" })
-        .click();
       await expect(p.locator(".result-summary")).toBeVisible();
       writeFileSync(
         dir + "config-" + Number(mixQ) + Number(mixA) + "-" + i + ".json",
@@ -416,7 +370,7 @@ test("practice student and guest twice", async ({ page, browser, baseURL }) => {
           );
         const pending = load();
         if (!n) await acceptLegal(p);
-        await button(p, "Bắt đầu làm bài").click();
+        await button(p, "Bắt đầu luyện tập").click();
         const run = await (await pending).json(),
           qs: any[] = run.questions;
         assert.equal(run.practice, true);
@@ -485,7 +439,7 @@ test("practice student and guest twice", async ({ page, browser, baseURL }) => {
         }
         const result = p.waitForResponse(
           (r) => r.url().endsWith("/" + run._id + "/result"),
-          { timeout: 20000 },
+          { timeout: 120000 },
         );
         await button(p, "Hoàn thành").click();
         const res = await (await result).json();
@@ -510,4 +464,3 @@ test("practice student and guest twice", async ({ page, browser, baseURL }) => {
     }),
   );
 });
-

@@ -23,9 +23,9 @@ export const ongoing = action(async (req) =>
   Attempt.find({
     userId: actor(req).id,
     status: "active",
-    deadline: { $gt: new Date() },
+    "settings.mode": "practice",
   })
-    .select("_id title deadline")
+    .select("_id title")
     .lean(),
 );
 export const enforce: RequestHandler = async (req, _res, next) => {
@@ -33,9 +33,7 @@ export const enforce: RequestHandler = async (req, _res, next) => {
   // start checks consent after checking for a resumable attempt.
   if (req.method === "POST" && /^\/exams\/[^/]+\/start$/.test(req.path))
     return next();
-  const attempt = req.path.match(
-    /^\/attempts\/([^/]+)(?:\/(answers|practice|submit))?$/,
-  );
+  const attempt = req.path.match(/^\/attempts\/([^/]+)(?:\/(practice))?$/);
   const image =
     /^\/images(?:\/[^/]+)?$/.test(req.path) && !req.query.personalCard;
   const id = attempt?.[1] ?? (image ? req.query.attemptId : null);

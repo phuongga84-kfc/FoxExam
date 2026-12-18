@@ -11,12 +11,12 @@ test("Thư viện, quyền tham gia, di chuyển, thùng rác và thống kê", 
     .getByRole("button", { name: "Tạo thư mục", exact: true })
     .click();
   await expect(button(p, name("Folder"))).toBeVisible();
-  await link(p, "Tạo đề thi").click();
+  await link(p, "Tạo bộ câu hỏi").click();
   await p
-    .getByRole("textbox", { name: "Văn bản đề thi" })
+    .getByRole("textbox", { name: "Văn bản bộ câu hỏi" })
     .fill("Câu 1. " + name("Câu thử") + "\n*A. Một\nB. Hai");
   await button(p, "Tiếp tục").click();
-  await field(p, "Tên đề thi").fill(name("Library"));
+  await field(p, "Tên bộ câu hỏi").fill(name("Library"));
   await button(p, "Tiếp tục").click();
   await p.getByLabel("Ai được phép làm?").selectOption("public");
   await p.screenshot({
@@ -29,13 +29,13 @@ test("Thư viện, quyền tham gia, di chuyển, thùng rác và thống kê", 
   await button(p, "Lưu bản nháp").click();
   const orig = p.getByRole("heading", { name: name("Library"), exact: true });
   await expect(orig).toBeVisible();
- await p.locator(".more-exam summary").click();
+  await p.locator(".more-exam summary").click();
   await button(p, "Nhân bản").click();
   const copied = name("Library") + " (bản sao)";
   await expect(p.locator("main h1")).toHaveText(copied);
   await link(p, "Chỉnh sửa").click();
   await button(p, "Tiếp tục").click();
-  await field(p, "Tên đề thi").fill(name("Copy"));
+  await field(p, "Tên bộ câu hỏi").fill(name("Copy"));
   await button(p, "Tiếp tục").click();
   await button(p, "Lưu thay đổi").click();
   await expect(p.locator("main h1")).toHaveText(name("Copy"));
@@ -51,11 +51,13 @@ test("Thư viện, quyền tham gia, di chuyển, thùng rác và thống kê", 
   const join = await link(p, "Liên kết tham gia").getAttribute("href");
   const { page: g } = await user("required", "guest");
   await g.goto(join!);
-  await expect.soft(link(g, "Đăng nhập để thi")).toBeVisible({ timeout: 2000 });
+  await expect
+    .soft(link(g, "Đăng nhập để luyện tập"))
+    .toBeVisible({ timeout: 2000 });
   await p.goto("/app/exams");
   await link(p, name("Copy")).click();
- await p.locator(".more-exam summary").click();
-  await button(p, "Xóa đề").click();
+  await p.locator(".more-exam summary").click();
+  await button(p, "Xóa bộ câu hỏi").click();
   await button(p, "Xác nhận").click();
   await expect(p).toHaveURL(/app\/exams$/);
   const stats = response(p, "/statistics/teacher");

@@ -1,7 +1,7 @@
 import { acceptLegal } from "./consent";
 import { checkTheme } from "./theme";
 import { test, expect } from "@playwright/test";
-test("giáo viên tạo đề và học sinh thi trên thiết bị di động", async ({
+test("giáo viên tạo bộ câu hỏi và học sinh luyện tập trên thiết bị di động", async ({
   browser,
   page,
 }) => {
@@ -36,7 +36,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await page.getByRole("link", { name: "Lớp Đại số" }).click();
   const code = (await page.locator("code").textContent())!;
   await page.goto("/app/exams/new");
-  const source = page.getByRole("textbox", { name: "Văn bản đề thi" });
+  const source = page.getByRole("textbox", { name: "Văn bản bộ câu hỏi" });
   await source.fill(
     "Câu 1. 2 + 2 bằng bao nhiêu?\n*A. 4\nB. 5\nLời giải: Hai cộng hai bằng bốn.",
   );
@@ -48,9 +48,9 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await handles.nth(1).dragTo(handles.first());
   await expect(page.getByLabel("Đúng 1", { exact: true })).toBeChecked();
   await handles.first().press("ArrowDown");
-  await expect(page.getByLabel("Đúng 2",{exact:true})).toBeChecked();
+  await expect(page.getByLabel("Đúng 2", { exact: true })).toBeChecked();
   await handles.nth(1).press("ArrowUp");
-  await expect(page.getByLabel("Đúng 1",{exact:true})).toBeChecked();
+  await expect(page.getByLabel("Đúng 1", { exact: true })).toBeChecked();
   await checkTheme(page, ".question-edit");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Văn bản", exact: true }).click();
@@ -71,13 +71,13 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await expect(page.getByLabel("Trọng số điểm").nth(1)).toHaveValue("3");
   await source.fill(original);
   await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByLabel("Tên đề thi").fill("Kiểm tra đại số");
+  await page.getByLabel("Tên bộ câu hỏi").fill("Kiểm tra đại số");
   await page.getByLabel("Khối học").selectOption("12");
   await page.getByLabel("Môn học").fill("Toán");
   await page.getByLabel("Mục đích").fill("Ôn tập");
   await page.getByRole("button", { name: "Tiếp tục" }).click();
   await page.getByRole("checkbox", { name: "Lớp Đại số", exact: true }).check();
-  await page.getByLabel("Thời gian (phút)").fill("4");
+  await expect(page.locator("[name=duration]")).toHaveCount(0);
   await page.getByRole("button", { name: "Lưu bản nháp" }).click();
   await page.getByRole("link", { name: "Chỉnh sửa" }).click();
   await expect(source).toHaveValue(original);
@@ -105,7 +105,7 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await acceptLegal(learner);
   await learner.getByRole("button", { name: "Đăng ký", exact: true }).click();
   await expect(
-    learner.getByRole("heading", { name: "Tổng quan" }),
+    learner.getByRole("heading", { name: "Tổng quan học tập", exact: true }),
   ).toBeVisible();
   await learner.goto("/");
   await expect(learner).toHaveURL(/\/app$/);
@@ -114,36 +114,22 @@ test("giáo viên tạo đề và học sinh thi trên thiết bị di động",
   await learner.getByRole("button", { name: "Tham gia", exact: true }).click();
   await learner.getByRole("link", { name: "Lớp Đại số" }).click();
   await learner.getByRole("link", { name: "Kiểm tra đại số" }).click();
-  await learner.getByRole("button", { name: "Bắt đầu / tiếp tục" }).click();
-  await learner
-    .getByRole("button", { name: "Đánh dấu câu 1", exact: true })
-    .click();
-  await expect(learner.locator(".exam-clock")).toHaveCSS(
-    "color",
-    "rgb(179, 46, 57)",
-  );
+  await learner.getByRole("button", { name: "Bắt đầu luyện tập" }).click();
+  await learner.getByLabel("Đánh dấu câu hỏi").click();
   await checkTheme(learner, ".exam-question");
-  await learner.getByRole("button", { name: "Mở danh sách câu hỏi" }).click();
-  await learner
-    .getByRole("dialog")
-    .getByRole("button", { name: "Tới câu 1, đã đánh dấu" })
-    .click();
-  await expect(learner.getByRole("dialog")).toHaveCount(0);
-  await learner.setViewportSize({ width: 1280, height: 800 });
-  await expect(
-    learner
-      .getByRole("complementary")
-      .getByRole("heading", { name: "Danh sách câu hỏi" }),
-  ).toBeVisible();
-  await learner.setViewportSize({ width: 390, height: 844 });
+  await learner.getByRole("button", { name: "Danh sách câu hỏi" }).click();
+  await expect(learner.getByRole("dialog")).toBeVisible();
+  await learner.keyboard.press("Escape");
   await learner.getByRole("radio", { name: "4", exact: true }).check();
-  await expect(learner.getByText("Đã đồng bộ")).toBeVisible();
+  await learner.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await expect(learner.locator(".response")).toContainText("Hai cộng hai");
   await learner.reload();
   await expect(
     learner.getByRole("radio", { name: "4", exact: true }),
   ).toBeChecked();
-  await learner.getByRole("button", { name: "Nộp bài" }).click();
-  await learner.getByRole("button", { name: "Xác nhận" }).click();
+  await learner
+    .getByRole("button", { name: "Hoàn thành", exact: true })
+    .click();
   await expect(
     learner.getByRole("heading", { name: "10 / 10 điểm" }),
   ).toBeVisible();

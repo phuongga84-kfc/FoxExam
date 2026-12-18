@@ -115,7 +115,7 @@ export function Finder({
   const q = useData<Stats>("/statistics/" + role);
   const results = [
     ...pages,
-    ...(role === "teacher" ? [["/app/exams/new", "Tạo đề thi"]] : []),
+    ...(role === "teacher" ? [["/app/exams/new", "Tạo bộ câu hỏi"]] : []),
     ...(q.data?.recentClasses || []).map((r) => [
       "/app/classes/" + r._id,
       "Lớp · " + r.name,

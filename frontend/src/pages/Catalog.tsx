@@ -1,4 +1,3 @@
-import { AttemptLimit } from "../components/AttemptLimit";
 import { Metrics } from "../components/Metrics";
 import { Insights } from "../components/Insights";
 import {
@@ -19,7 +18,12 @@ import { Plus, Users, GraduationCap, LayoutGrid, List } from "lucide-react";
 import { ExamLibrary } from "../components/ExamLibrary";
 import { ExamReports } from "../components/ExamReports";
 import { useState } from "react";
-import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useParams,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import "./student-exams.css";
 import {
   Head,
@@ -72,7 +76,7 @@ export function Classes() {
           <p>
             {teacher
               ? "Theo dõi sĩ số, quản lý thành viên và xem kết quả từng lớp."
-              : "Tham gia lớp và mở các đề thi được giao."}
+              : "Tham gia lớp và mở bài luyện tập được giao."}
           </p>
         </div>
         {teacher && (
@@ -338,9 +342,9 @@ export function ClassDetail() {
           teacher
             ? [
                 ["Học sinh", v.memberCount ?? "—", Users],
-                ["Đề thi", exams.data?.total ?? "—", Files],
-                ["Lượt làm bài", stats.data?.count ?? "—", ClipboardCheck],
-                ["Bài đã nộp", stats.data?.completed ?? "—", BookOpen],
+                ["Bộ câu hỏi", exams.data?.total ?? "—", Files],
+                ["Phiên luyện tập", stats.data?.count ?? "—", ClipboardCheck],
+                ["Phiên hoàn thành", stats.data?.completed ?? "—", BookOpen],
                 [
                   "Điểm trung bình",
                   stats.data?.average?.toFixed(2) ?? "—",
@@ -354,7 +358,7 @@ export function ClassDetail() {
               ]
             : [
                 ["Học sinh", v.memberCount ?? "—", Users],
-                ["Đề thi", exams.data?.total ?? "—", Files],
+                ["Bộ câu hỏi", exams.data?.total ?? "—", Files],
               ]
         }
       />
@@ -503,14 +507,14 @@ export function ClassDetail() {
           </section>
         )}
         <section className="panel">
-          <h2>Đề thi của lớp</h2>
+          <h2>Bài luyện tập của lớp</h2>
           <State loading={exams.isLoading} error={exams.error} />
           {exams.data && (
             <>
               <Rows
                 rows={exams.data.items}
                 to={(r) => "/app/exams/" + r._id}
-                empty="Chưa có đề thi."
+                empty="Chưa có bộ câu hỏi."
               />
               <Pager page={ep} set={setEp} total={exams.data.total} />
             </>
@@ -549,16 +553,7 @@ function StudentExams() {
   const search = useDelayed(value("search").trim());
   const invalid =
     !!value("from") && !!value("to") && value("from") > value("to");
-  const filters = [
-    "grade",
-    "subject",
-    "from",
-    "to",
-    "dateBy",
-    "mode",
-    "state",
-    "access",
-  ];
+  const filters = ["grade", "subject", "from", "to", "access"];
   const query = new URLSearchParams({ page: String(page), limit: "20" });
   for (const name of filters) if (value(name)) query.set(name, value(name));
   if (search) query.set("search", search);
@@ -594,24 +589,22 @@ function StudentExams() {
       </label>
     );
   }
-  const filtered =
-    !!value("search") ||
-    filters.some((name) => name !== "dateBy" && value(name));
+  const filtered = !!value("search") || filters.some((name) => value(name));
   return (
     <>
-      <Head title="Danh sách bài thi" />
-      <section className="panel student-filters" aria-label="Bộ lọc đề thi">
+      <Head title="Bộ câu hỏi luyện tập" />
+      <section className="panel student-filters" aria-label="Lọc bộ câu hỏi">
         <div className="student-search">
           <input
             type="search"
-            aria-label="Tìm đề thi"
-            placeholder="Tìm tên đề, mã đề hoặc môn học"
+            aria-label="Tìm bộ câu hỏi"
+            placeholder="Tìm tên bộ câu hỏi, mã luyện tập hoặc môn học"
             maxLength={100}
             value={value("search")}
             onChange={(e) => change("search", e.target.value)}
           />
           <button
-            disabled={!filtered && !value("dateBy")}
+            disabled={!filtered}
             onClick={() => setParams({}, { replace: true })}
           >
             Xóa bộ lọc
@@ -628,21 +621,9 @@ function StudentExams() {
             other: "Khác / chưa ghi khối",
           })}
           {select("subject", "Môn học", "Tất cả môn", subjectOptions)}
-          {select("mode", "Chế độ", "Tất cả chế độ", {
-            practice: "Luyện tập",
-            test: "Kiểm tra",
-          })}
-          {select("state", "Trạng thái", "Tất cả trạng thái", {
-            ongoing: "Đang mở",
-            upcoming: "Sắp mở",
-            ended: "Đã kết thúc",
-          })}
-          {select("access", "Phạm vi", "Tất cả đề", {
+          {select("access", "Phạm vi", "Tất cả phạm vi", {
             public: "Công khai",
             class: "Theo lớp",
-          })}
-          {select("dateBy", "Lọc theo ngày", "Ngày tạo đề", {
-            startAt: "Ngày mở đề",
           })}
           <label>
             Từ ngày
@@ -671,7 +652,7 @@ function StudentExams() {
       {!invalid && !pending && q.data && (
         <section className="panel">
           <strong role="status">
-            {q.data.total} đề thi{filtered ? " phù hợp" : ""}
+            {q.data.total} bộ câu hỏi{filtered ? " phù hợp" : ""}
           </strong>
           {q.data.items.map((e) => (
             <div className="line" key={e._id}>
@@ -681,13 +662,8 @@ function StudentExams() {
                   {[
                     e.gradeLevel && "Khối " + e.gradeLevel,
                     e.subject,
-                    e.settings.mode === "practice" ? "Luyện tập" : "Kiểm tra",
-                    value("dateBy") === "startAt"
-                      ? e.startAt
-                        ? "Mở " + examDates.format(new Date(e.startAt))
-                        : "Không hẹn ngày mở"
-                      : e.createdAt &&
-                        "Tạo " + examDates.format(new Date(e.createdAt)),
+                    e.createdAt &&
+                      "Tạo " + examDates.format(new Date(e.createdAt)),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -695,24 +671,17 @@ function StudentExams() {
                 <small>
                   {e.code} ·{" "}
                   {e.examType === "public" ? "Tự do" : e.classNames.join(", ")}{" "}
-                  · {e.duration} phút · {e.questionCount} câu · {e.participants} bài làm
-                  {" · "}{e.settings.attemptLimit === 0 ? "Không giới hạn" : "Tối đa " + e.settings.attemptLimit + " lượt"}
+                  · {e.questionCount} câu · {e.participants} phiên
                 </small>
               </div>
-              <span className="badge">
-                {e.state === "published"
-                  ? "Sắp mở"
-                  : e.state === "ongoing"
-                    ? "Đang mở"
-                    : labels[e.state]}
-              </span>
+              <span className="badge">Luyện tập</span>
             </div>
           ))}
           {!q.data.total && (
             <Empty>
               {filtered
-                ? "Không tìm thấy đề phù hợp. Hãy thử bỏ bớt điều kiện lọc."
-                : "Chưa có đề thi."}
+                ? "Không tìm thấy bộ câu hỏi phù hợp. Hãy thử bỏ bớt điều kiện lọc."
+                : "Chưa có bộ câu hỏi."}
             </Empty>
           )}
           <Pager
@@ -748,18 +717,14 @@ export function ExamDetail() {
         </strong>
         <p>{v.description}</p>
         <p>
-          {v.questionCount} câu · {v.duration} phút · {v.maxScore} điểm · Điểm
-          đạt {v.passScore}
+          {v.questionCount} câu · {v.maxScore} điểm · Mục tiêu
+          {v.passScore}
         </p>
-        <p>
-          Mở {date(v.startAt)} · Đóng {date(v.endAt)}
-        </p>
-        <AttemptLimit exam={v} />
         <p>{v.instructions}</p>
         <p>
-          Mã đề <code>{v.code}</code>
+          Mã luyện tập <code>{v.code}</code>
         </p>
-        {v.examType === "public" && v.status === "published" && (
+        {!v.legacy && v.examType === "public" && v.status === "published" && (
           <Link to={"/join/" + v.code}>Liên kết tham gia</Link>
         )}
         <div className="actions">
@@ -776,13 +741,17 @@ export function ExamDetail() {
             </button>
           ) : teacher ? (
             <>
-              <Link
-                className="button primary"
-                to={path.replace("/exams", "/app/exams") + "/edit"}
-              >
-                Chỉnh sửa
-              </Link>
-              {v.status !== "published" && (
+              {v.legacy ? (
+                <p>Nội dung lịch sử · Chỉ xem</p>
+              ) : (
+                <Link
+                  className="button primary"
+                  to={path.replace("/exams", "/app/exams") + "/edit"}
+                >
+                  Chỉnh sửa
+                </Link>
+              )}
+              {!v.legacy && v.status !== "published" && (
                 <Confirm
                   label="Xuất bản"
                   onConfirm={() =>
@@ -794,24 +763,26 @@ export function ExamDetail() {
                 <summary>Thao tác khác</summary>
                 <div className="actions">
                   {" "}
-                  <button
-                    onClick={() =>
-                      task(async () => {
-                        const r = await api.post(path + "/copy");
-                        nav("/app/exams/" + r.data._id);
-                      }, "Đã nhân bản")
-                    }
-                  >
-                    Nhân bản
-                  </button>
+                  {v.canCopy && (
+                    <button
+                      onClick={() =>
+                        task(async () => {
+                          const r = await api.post(path + "/copy");
+                          nav("/app/exams/" + r.data._id);
+                        }, "Đã nhân bản")
+                      }
+                    >
+                      Nhân bản
+                    </button>
+                  )}
                   <Confirm
                     danger
-                    label="Xóa đề"
+                    label="Xóa bộ câu hỏi"
                     onConfirm={() =>
                       task(async () => {
                         await api.delete(path);
                         nav("/app/exams");
-                      }, "Đã chuyển đề vào thùng rác")
+                      }, "Đã chuyển bộ câu hỏi vào thùng rác")
                     }
                   />
                   <Confirm
@@ -827,7 +798,7 @@ export function ExamDetail() {
           ) : (
             <button
               className="primary"
-              disabled={v.state !== "ongoing" || v.canStart === false}
+              disabled={v.state !== "ongoing"}
               onClick={() =>
                 task(async () => {
                   const r = await api.post(path + "/start");
@@ -835,11 +806,16 @@ export function ExamDetail() {
                 }, "")
               }
             >
-              {v.canStart === false ? "Đã hết lượt làm bài" : "Bắt đầu / tiếp tục"}
+              {v.canResume ? "Tiếp tục luyện tập" : "Bắt đầu luyện tập"}
             </button>
           )}
         </div>
       </section>
+      {teacher && v.legacy && (
+        <Link to={"/app/results?legacy=1&examId=" + v._id}>
+          Xem kết quả lịch sử
+        </Link>
+      )}
       {teacher && <ExamReports exam={v} />}
     </>
   );

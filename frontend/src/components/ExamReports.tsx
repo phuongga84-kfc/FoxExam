@@ -1,6 +1,5 @@
 import { useDelayed } from "./Workspace";
 import { useState } from "react";
-import { Essays, EssayDetail } from "../pages/Essays";
 import { RichText } from "./RichText";
 import { Link, useSearchParams } from "react-router-dom";
 import { useData, task } from "../services/api";
@@ -28,7 +27,7 @@ export function Ranking({ id }: { id: string }) {
               </span>
             </div>
           ))}
-          {!q.data.total && <Empty>Chưa có bài đã nộp.</Empty>}
+          {!q.data.total && <Empty>Chưa có phiên hoàn thành.</Empty>}
           <Pager page={page} set={set} total={q.data.total} />
         </>
       )}
@@ -37,11 +36,7 @@ export function Ranking({ id }: { id: string }) {
 }
 export function ExamReports({ exam }: { exam: Exam }) {
   const [params, navigate] = useSearchParams(),
-    attempt = params.get("grading"),
-    tab = attempt !== null ? "Chấm tự luận" : params.get("tab") || "Tổng quan",
-    pending = useData<Page<Row>>("/essays?limit=1&examId=" + exam._id),
-    hasEssay =
-      exam.questions?.some((q) => q.type === "essay") || pending.data?.total,
+    tab = exam.legacy ? "Nội dung" : params.get("tab") || "Tổng quan",
     results = tab === "Kết quả",
     [page, set] = useState(1),
     [term, find] = useState(""),
@@ -68,31 +63,30 @@ export function ExamReports({ exam }: { exam: Exam }) {
     <>
       <section className="panel">
         <div className="actions">
-          {[
-            "Tổng quan",
-            "Nội dung đề",
-            "Người tham gia",
-            "Kết quả",
-            ...(hasEssay ? ["Chấm tự luận"] : []),
-            "Thống kê",
-            "Bảng xếp hạng",
-            "Cấu hình",
-          ].map((t) => (
+          {(exam.legacy
+            ? ["Nội dung"]
+            : [
+                "Tổng quan",
+                "Nội dung",
+                "Người tham gia",
+                "Kết quả",
+                "Thống kê",
+                "Bảng xếp hạng",
+                "Cấu hình",
+              ]
+          ).map((t) => (
             <button
               aria-pressed={tab === t}
               key={t}
               onClick={() => {
                 set(1);
-                navigate(t === "Chấm tự luận" ? { grading: "" } : { tab: t });
+                navigate({ tab: t });
               }}
             >
               {t}
-              {t === "Chấm tự luận"
-                ? " (" + (pending.data?.total ?? "…") + ")"
-                : ""}
             </button>
           ))}
-          {exam.status === "published" && (
+          {!exam.legacy && exam.status === "published" && (
             <button
               onClick={() =>
                 task(
@@ -112,26 +106,7 @@ export function ExamReports({ exam }: { exam: Exam }) {
           )}
         </div>
       </section>
-      {tab === "Chấm tự luận" ? (
-        <div className="grading-grid">
-          <aside>
-            <Essays examId={exam._id} />
-          </aside>
-          <div>
-            {attempt ? (
-              <EssayDetail key={attempt} attempt={attempt} />
-            ) : (
-              <section className="panel">
-                <h2>Chọn bài để chấm</h2>
-                <p>
-                  Lọc theo lớp hoặc tìm tên thí sinh. Chọn Đã xác nhận để xem
-                  lại điểm.
-                </p>
-              </section>
-            )}
-          </div>
-        </div>
-      ) : tab === "Nội dung đề" ? (
+      {tab === "Nội dung" ? (
         exam.questions.map((q, i) => (
           <section className="panel" key={i}>
             <h2>
@@ -156,7 +131,7 @@ export function ExamReports({ exam }: { exam: Exam }) {
               : exam.classNames.join(", ")}
           </p>
           <Link to={"/app/exams/" + exam._id + "/edit"}>
-            Chỉnh sửa cấu hình trong trình soạn đề
+            Chỉnh sửa trong trình soạn
           </Link>
         </section>
       ) : tab === "Tổng quan" ? (
@@ -165,10 +140,10 @@ export function ExamReports({ exam }: { exam: Exam }) {
           {stats.data && (
             <div className="phase-metrics">
               {Object.entries({
-                "Lượt thi": stats.data.count,
-                "Đang thi": stats.data.count - stats.data.completed,
-                "Đã nộp": stats.data.completed,
-                "Đã chấm": stats.data.graded,
+                "Phiên luyện tập": stats.data.count,
+                "Đang luyện tập": stats.data.count - stats.data.completed,
+                "Đã hoàn thành": stats.data.completed,
+                "Có điểm": stats.data.graded,
                 "Trung bình": stats.data.average?.toFixed(2) ?? "—",
                 "Hoàn thành": stats.data.completion + "%",
               }).map(([k, v]) => (
@@ -184,13 +159,13 @@ export function ExamReports({ exam }: { exam: Exam }) {
         <Ranking id={exam._id} />
       ) : tab === "Thống kê" ? (
         <section className="panel">
-          <h2>Thống kê đề thi</h2>
+          <h2>Thống kê học tập</h2>
           <State error={stats.error} loading={stats.isLoading} />
           {stats.data && (
             <>
               <p>
-                Đã nộp {stats.data.completed} / {stats.data.count} lượt · Hoàn
-                thành {stats.data.completion}%
+                Đã hoàn thành {stats.data.completed} / {stats.data.count} lượt ·
+                Hoàn thành {stats.data.completion}%
               </p>
               <p>
                 Trung bình {stats.data.average?.toFixed(2) ?? "—"} · Cao nhất{" "}
@@ -245,8 +220,8 @@ export function ExamReports({ exam }: { exam: Exam }) {
                 }}
               >
                 <option value="">Tất cả</option>
-                <option value="active">Đang thi</option>
-                <option value="submitted">Đã nộp</option>
+                <option value="active">Đang luyện tập</option>
+                <option value="submitted">Đã hoàn thành</option>
               </select>
             </label>
           </div>
@@ -257,10 +232,9 @@ export function ExamReports({ exam }: { exam: Exam }) {
                 <table className="phase-table">
                   <thead>
                     <tr>
-                      <th>Thí sinh</th>
-                      <th>Bắt đầu · Nộp bài</th>
+                      <th>Người học</th>
+                      <th>Bắt đầu · Hoàn thành</th>
                       <th>Kết quả</th>
-                      <th>Tự luận</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -274,7 +248,9 @@ export function ExamReports({ exam }: { exam: Exam }) {
                         <td>
                           <small>
                             {date(r.startedAt)} ·{" "}
-                            {r.submittedAt ? date(r.submittedAt) : "Đang thi"}
+                            {r.submittedAt
+                              ? date(r.submittedAt)
+                              : "Đang luyện tập"}
                           </small>
                         </td>
                         <td>
@@ -287,23 +263,12 @@ export function ExamReports({ exam }: { exam: Exam }) {
                             </Link>
                           )}
                         </td>
-                        <td>
-                          {r.essayState ? (
-                            <Link to={"?grading=" + r._id}>
-                              {r.essayState === "pending"
-                                ? "Chấm bài"
-                                : "Đã chấm"}
-                            </Link>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              {!q.data.total && <Empty>Chưa có lượt thi phù hợp.</Empty>}
+              {!q.data.total && <Empty>Chưa có phiên phù hợp.</Empty>}
               <Pager page={page} total={q.data.total} set={set} />
             </>
           )}

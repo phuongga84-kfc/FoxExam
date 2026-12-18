@@ -96,23 +96,11 @@ export const library = action(async (req) => {
           .sort({ updatedAt: -1, _id: 1 })
           .skip(Math.max(0, skip - n))
           .limit(limit - dirs.length);
-  const pending = await Attempt.aggregate<{ _id: string; count: number }>([
-    {
-      $match: {
-        teacherId,
-        examId: { $in: rows.map((e) => e._id) },
-        essays: { $elemMatch: { status: { $ne: "finalized" } } },
-      },
-    },
-    { $group: { _id: "$examId", count: { $sum: 1 } } },
-  ]);
   return {
     folders: dirs,
     exams: await Promise.all(
       rows.map(async (e) => ({
         ...(await describe(e)),
-        hasEssay: e.questions.some((q) => q.type === "essay"),
-        pending: pending.find((x) => x._id === e._id)?.count ?? 0,
       })),
     ),
     total: n + (await Exam.countDocuments(exams)),
@@ -125,14 +113,16 @@ export const leaderboard = action(async (req) => {
   const owner = req.actor?.id === e.teacherId;
   if (!owner)
     need(
-      e.settings.shareRanking &&
+      e.settings.mode === "practice" &&
+        e.status === "published" &&
+        e.settings.shareRanking &&
         e.settings.showScore &&
         (await Attempt.exists({
           examId,
           actor: forActor(req),
           status: "submitted",
           score: { $type: "number" },
-          "settings.mode": { $ne: "practice" },
+          "settings.mode": "practice",
           "settings.showScore": true,
         })),
       403,
@@ -145,7 +135,7 @@ export const leaderboard = action(async (req) => {
         examId,
         status: "submitted",
         score: { $type: "number" },
-        "settings.mode": { $ne: "practice" },
+        "settings.mode": "practice",
         ...(owner ? {} : { "settings.showScore": true }),
       },
     },

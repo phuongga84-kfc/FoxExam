@@ -13,7 +13,13 @@ export function Results() {
     q = useData<Page<Row>>("/results?limit=20&page=" + page + "&" + filters);
   return (
     <>
-      <Head title="Kết quả thi">{teacher&&<Link className="button" to="/app/essays">Bài chờ chấm</Link>}
+      <Head
+        title={
+          teacher && new URLSearchParams(filters).get("legacy") === "1"
+            ? "Kết quả lịch sử"
+            : "Kết quả luyện tập"
+        }
+      >
         {teacher && (
           <button
             onClick={() =>
@@ -49,6 +55,16 @@ export function Results() {
           }}
         >
           <label>
+            Nguồn dữ liệu
+            <select
+              name="legacy"
+              defaultValue={new URLSearchParams(filters).get("legacy") ?? ""}
+            >
+              <option value="">Luyện tập</option>
+              <option value="1">Lịch sử trước nâng cấp</option>
+            </select>
+          </label>
+          <label>
             Học sinh
             <input
               defaultValue={new URLSearchParams(filters).get("search") || ""}
@@ -58,13 +74,13 @@ export function Results() {
             />
           </label>
           <FilterSelect label="Lớp" name="classId" path="/classes" />
-          <FilterSelect label="Đề thi" name="examId" path="/exams" />
+          <FilterSelect label="Bộ câu hỏi" name="examId" path="/exams" />
           <label>
             Trạng thái
             <select name="status">
               <option value="">Tất cả</option>
-              <option value="active">Đang thi</option>
-              <option value="submitted">Đã nộp</option>
+              <option value="active">Đang luyện tập</option>
+              <option value="submitted">Đã hoàn thành</option>
             </select>
           </label>
           <button className="primary">Lọc</button>
@@ -95,10 +111,10 @@ export function Results() {
                   <tr>
                     {[
                       "Học sinh",
-                      "Đề thi",
+                      "Bộ câu hỏi",
                       "Điểm",
                       "Bắt đầu",
-                      "Nộp bài",
+                      "Hoàn thành",
                       "Thời lượng",
                       "Trạng thái",
                       "Thao tác",
@@ -152,7 +168,9 @@ export function Results() {
                           </td>
                           <td>
                             <Status value={r.status}>
-                              {r.status === "submitted" ? "Đã nộp" : "Đang thi"}
+                              {r.status === "submitted"
+                                ? "Đã hoàn thành"
+                                : "Đang luyện tập"}
                             </Status>
                           </td>
                           <td>
@@ -171,7 +189,7 @@ export function Results() {
               </table>
             </div>
           )}
-          {!q.data.total && <Empty>Chưa có lượt thi phù hợp.</Empty>}
+          {!q.data.total && <Empty>Chưa có phiên phù hợp.</Empty>}
           <Pager page={page} set={setPage} total={q.data.total} />
         </section>
       )}

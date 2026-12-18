@@ -52,22 +52,18 @@ async function createRoom(p: Page, i: number) {
 async function createExam(p: Page, i: number) {
   console.log("Creating", title(i));
   await p.goto("/app/exams/new");
-  await p.getByRole("textbox", { name: "Văn bản đề thi" }).fill(paper);
+  await p.getByRole("textbox", { name: "Văn bản bộ câu hỏi" }).fill(paper);
   await p.getByLabel("Trọng số điểm").first().fill("2");
   await button(p, "Tiếp tục").click();
-  await field(p, "Tên đề thi").fill(title(i));
+  await field(p, "Tên bộ câu hỏi").fill(title(i));
   await p
     .getByRole("textbox", { name: "Mô tả", exact: true })
     .fill(name("Mô tả " + i));
   await button(p, "Tiếp tục").click();
   if (i <= 2)
-    await p.getByRole("checkbox",{name:room(1),exact:true}).check();
+    await p.getByRole("checkbox", { name: room(1), exact: true }).check();
   else await p.getByLabel("Ai được phép làm?").selectOption("public");
-  await p.getByLabel("Thời gian (phút)").fill(i === 3 ? "1" : "10");
-  await p.getByLabel("Số lần làm bài").fill(i === 1 ? "2" : "1");
-  if (i === 4) await p.locator("[name=startAt]").fill("2099-01-01T10:00");
-  if (i === 5) await p.locator("[name=endAt]").fill("2020-01-01T10:00");
-  if (i === 6) await p.locator("input[name=showScore]").uncheck();
+  await p.locator("input[name=shuffleQuestions]").uncheck();
   if (i === 2) await p.locator("input[name=shuffleAnswers]").check();
   await button(p, "Lưu bản nháp").click();
   await confirm(p, "Xuất bản");
@@ -101,7 +97,6 @@ async function sit(
   options: {
     reload?: boolean;
     offline?: boolean;
-    expire?: boolean;
     double?: boolean;
   } = {},
 ) {
@@ -113,7 +108,7 @@ async function sit(
       r.request().method() === "GET" && /\/api\/attempts\/[^/]+$/.test(r.url()),
   );
   if (guest) await acceptLegal(p);
-  await button(p, guest ? "Bắt đầu làm bài" : "Bắt đầu / tiếp tục").click();
+  await button(p, "Bắt đầu luyện tập").click();
   const initial = await (await start).json();
   expect(initial.questions).toHaveLength(2);
   for (const q of initial.questions)
@@ -121,7 +116,6 @@ async function sit(
       ["correct", "accepted", "grading", "explanation"].some((k) => k in q),
     ).toBe(false);
   await expect(p.locator(".exam-clock")).toBeVisible();
-  const clock = await p.locator(".exam-clock").innerText();
   // Independent oracle for weights 2:1 on a ten-point scale.
   const answers = [
     ["Bốn", "Sáu"],
@@ -141,55 +135,53 @@ async function sit(
     unansweredCount: [0, 0, 0, 2, 0, 1][scenario],
     status: "submitted",
   };
-  if (options.offline) await p.context().setOffline(true);
-  if (options.reload) await radio(p, "Năm").check();
-  for (const choice of answers) await radio(p, choice).check();
-  if (options.offline) {
-    await expect(p.getByRole("status").filter({ hasText: /Đang chờ đồng bộ|Mất kết nối với máy chủ/ })).toBeVisible();
-    await p.context().setOffline(false);
-  }
-  if (options.reload || options.offline || options.expire) {
-    await expect(p.getByText("Đã đồng bộ")).toBeVisible();
-    await expect(p.locator(".exam-clock")).not.toHaveText(clock);
-    await p.reload();
-    for (const choice of answers) await expect(radio(p, choice)).toBeChecked();
-  }
-  const result = p.waitForResponse(
-    (r) => new URL(r.url()).pathname.endsWith("/result"),
-    { timeout: options.expire ? 80000 : 15000 },
+  const result = p.waitForResponse((r) =>
+    new URL(r.url()).pathname.endsWith("/result"),
   );
-  if (!options.expire) {
-    await button(p, "Nộp bài").click();
+  for (let j = 0; j < 2; j++) {
+    const choice = answers[j];
+    if (choice) {
+      await radio(p, choice).check();
+      if (!j && options.offline) {
+        await p.context().setOffline(true);
+        await button(p, "Kiểm tra").click();
+        await expect(p.getByRole("alert")).toBeVisible();
+        await p.context().setOffline(false);
+      }
+      await button(p, "Kiểm tra").click();
+      await expect(p.locator(".response")).toBeVisible();
+      if (!j && options.reload) {
+        await p.reload();
+        await expect(radio(p, choice)).toBeChecked();
+      }
+    }
+    const next = button(
+      p,
+      choice ? (j ? "Hoàn thành" : "Câu tiếp theo") : "Bỏ qua",
+    );
     if (options.double)
-      await button(p, "Xác nhận").evaluate((el: HTMLButtonElement) => {
+      await next.evaluate((el: HTMLButtonElement) => {
         el.click();
         el.click();
       });
-    else await button(p, "Xác nhận").click();
+    else await next.click();
   }
-  await expect(p).toHaveURL(/\/result\//, {
-    timeout: options.expire ? 75000 : 12000,
-  });
+  await expect(p).toHaveURL(/\/result\//);
   const data = await (await result).json();
-  if (i === 6) {
-    expect(data.score).toBeUndefined();
-    await expect(p.getByText("Bài làm đã được ghi nhận")).toBeVisible();
-  } else {
-    expect(data).toMatchObject(expectedWithoutStatus(expected));
-    await expect(
-      p.getByRole("heading", {
-        name: expected.score + " / 10 điểm",
-        exact: true,
-      }),
-    ).toBeVisible();
-  }
+  expect(data).toMatchObject(expectedWithoutStatus(expected));
+  await expect(
+    p.getByRole("heading", {
+      name: expected.score + " / 10 điểm",
+      exact: true,
+    }),
+  ).toBeVisible();
   return { expected, url: p.url() };
 }
 function expectedWithoutStatus({ status, ...rest }: Expected) {
   return rest;
 }
 
-test("Liên kết hai giáo viên, năm học sinh và năm khách với 20 lượt thi", async ({
+test("Liên kết hai giáo viên, năm học sinh và năm khách với 20 phiên luyện tập", async ({
   user,
   sandbox,
 }, info) => {
@@ -246,9 +238,7 @@ test("Liên kết hai giáo viên, năm học sinh và năm khách với 20 lư�
       );
     if (i === 1) {
       await p.goto(exams[1].url);
-      const rejected = response(p, "/start", "POST");
-      await button(p, "Bắt đầu / tiếp tục").click();
-      expect((await rejected).status()).toBe(409);
+      await expect(button(p, "Bắt đầu luyện tập")).toBeEnabled();
       await p.goto("/app/history");
       await expect(link(p, title(2)).first()).toBeVisible();
       await p.goto("/app/statistics");
@@ -284,18 +274,13 @@ test("Liên kết hai giáo viên, năm học sinh và năm khách với 20 lư�
   await expect(g).toHaveURL(/login$/);
   for (const e of [exams[3], exams[4]]) {
     await g.goto(e.join);
-    await expect(g.locator(".join-availability")).toContainText(
-      e === exams[3] ? "Đề thi chưa mở" : "Đề thi đã đóng",
-    );
-    await expect(button(g, "Bắt đầu làm bài")).toHaveCount(0);
+    await expect(button(g, "Bắt đầu luyện tập")).toBeDisabled();
     await g.screenshot({
-      path: info.outputPath(
-        e === exams[3] ? "guest-upcoming.png" : "guest-closed.png",
-      ),
+      path: info.outputPath(e === exams[3] ? "public-a.png" : "public-b.png"),
       fullPage: true,
     });
   }
-  const timed = sit(g, guest.name, exams[2].join, 3, 0, { expire: true });
+  const timed = sit(g, guest.name, exams[2].join, 3, 0, { reload: true });
   const rest = async () => {
     for (let i = 2; i <= 5; i++) {
       const a = await user("Khach" + i, "guest");
@@ -308,7 +293,7 @@ test("Liên kết hai giáo viên, năm học sinh và năm khách với 20 lư�
   };
   const [end] = await Promise.all([timed, rest()]);
   expected.push(end.expected);
-  console.log("Guest deadline verified");
+  console.log("Guest progress verified");
   expect(expected).toHaveLength(20);
   const db = await sandbox.snapshot();
   const rows = db.rows.filter((r: Expected) => r.title.startsWith(run));

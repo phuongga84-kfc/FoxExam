@@ -16,8 +16,8 @@ function identity(seed?: string) {
   ].join("-");
 }
 
-export function identifyQuestions(
-  questions: Question[],
+export function identifyQuestions<T extends Question>(
+  questions: T[],
   legacyExamId?: string,
 ) {
   return questions.map((q, index) => {

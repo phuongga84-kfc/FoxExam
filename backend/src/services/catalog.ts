@@ -16,6 +16,7 @@ export async function examScope(a: Actor) {
     return { teacherId: a.id, status: { $ne: "trashed" } };
   const ids = await Classroom.distinct("_id", myClasses(a));
   return {
+    "settings.mode": "practice",
     status: "published",
     $or: [{ classIds: { $in: ids } }, { examType: "public" }],
   };
@@ -48,8 +49,6 @@ export async function validateClasses(e: ExamInput, a: Actor) {
 }
 export function examState(e: InstanceType<typeof Exam>) {
   if (e.status !== "published") return e.status;
-  if (e.endAt && e.endAt.getTime() <= Date.now()) return "ended";
-  if (e.startAt && e.startAt.getTime() > Date.now()) return "published";
   return "ongoing";
 }
 export async function describe(
@@ -59,17 +58,24 @@ export async function describe(
   const { questions, sections, ...data } = e.toObject();
   return {
     ...data,
+    legacy: e.settings.mode !== "practice",
+    canCopy: !questions.some((q) => String(q.type) === "essay"),
     state: examState(e),
     classNames: await Classroom.distinct("name", { _id: { $in: e.classIds } }),
     questionCount: questions.length,
-    participants: await Attempt.countDocuments({ examId: e._id }),
-    ...(includeQuestions ? { questions: identifyQuestions(questions, e._id), sections } : {}),
+    participants: await Attempt.countDocuments({
+      examId: e._id,
+      "settings.mode": "practice",
+    }),
+    ...(includeQuestions
+      ? { questions: identifyQuestions(questions, e._id), sections }
+      : {}),
   };
 }
 export async function accessibleExam(id: string, a?: Actor) {
   const e = need(await Exam.findById(id));
   if (a?.id === e.teacherId) return e;
-  need(e.status === "published", 404);
+  need(e.status === "published" && e.settings.mode === "practice", 404);
   if (e.examType === "class")
     need(
       a?.role === "student" &&
@@ -79,7 +85,7 @@ export async function accessibleExam(id: string, a?: Actor) {
           status: { $ne: "archived" },
         })),
       403,
-      "Bài thi dành cho thành viên lớp",
+      "Bộ câu hỏi dành cho thành viên lớp",
     );
   return e;
 }

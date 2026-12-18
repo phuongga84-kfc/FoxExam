@@ -131,13 +131,8 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     .expect(404);
   const settings = {
     allowGuest: false,
-    attemptLimit: 1,
     shuffleQuestions: false,
     shuffleAnswers: false,
-    showScore: true,
-    showCorrect: false,
-    showExplanation: false,
-    allowReview: true,
   };
   const exam = (
     await request(app)
@@ -147,9 +142,6 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
         title: "Toán",
         description: "",
         instructions: "",
-        duration: 30,
-        startAt: null,
-        endAt: null,
         maxScore: 10,
         passScore: 5,
         examType: "class",
@@ -182,9 +174,6 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     title,
     description,
     instructions,
-    duration,
-    startAt,
-    endAt,
     maxScore,
     passScore,
     examType,
@@ -199,9 +188,6 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
       title,
       description,
       instructions,
-      duration,
-      startAt: startAt ?? null,
-      endAt: endAt ?? null,
       maxScore,
       passScore,
       examType,
@@ -254,25 +240,22 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
     await request(app).get(run).auth(student, { type: "bearer" }).expect(200)
   ).body;
   assert.equal(data.questions[0].correct, undefined);
-  await request(app)
-    .patch(run + "/answers")
-    .auth(student, { type: "bearer" })
-    .send({ revision: 0, answers: [[0]], flags: [], score: 10 })
-    .expect(400);
-  await request(app)
-    .patch(run + "/answers")
-    .auth(student, { type: "bearer" })
-    .send({ revision: 0, answers: [[0]], flags: [] })
-    .expect(200);
-  await request(app)
-    .patch(run + "/answers")
-    .auth(student, { type: "bearer" })
-    .send({ revision: 0, answers: [[1]], flags: [] })
-    .expect(409);
-  await request(app)
-    .post(run + "/submit")
-    .auth(student, { type: "bearer" })
-    .expect(200);
+  const practice = (body: object) =>
+    request(app)
+      .post(run + "/practice")
+      .auth(student, auth)
+      .send(body);
+  await practice({ index: 0, action: "check", answer: [0], score: 10 }).expect(
+    400,
+  );
+  const check = await practice({
+    index: 0,
+    action: "check",
+    answer: [0],
+  }).expect(200);
+  assert.equal(check.body.explanation, "hai");
+  await practice({ index: 0, action: "check", answer: [1] }).expect(200);
+  await practice({ index: 0, action: "next" }).expect(200);
   const result = (
     await request(app)
       .get(run + "/result")
@@ -282,15 +265,15 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
   assert.equal(result.score, 10);
   await request(app)
     .post(run + "/submit")
-    .auth(student, { type: "bearer" })
-    .expect(200);
+    .auth(student, auth)
+    .expect(404);
   const repeated = await request(app)
     .get(run + "/result")
     .auth(student, { type: "bearer" })
     .expect(200);
   assert.equal(repeated.body.submittedAt, result.submittedAt);
   assert.equal(repeated.body.score, result.score);
-  assert.equal(result.questions[0].correct, undefined);
+  assert.deepEqual(result.questions[0].correct, [0]);
   await request(app)
     .get(run + "/result")
     .auth(other, { type: "bearer" })
@@ -298,7 +281,7 @@ test("class enrollment, exam permissions, snapshot, grading, reports and export"
   await request(app)
     .post(path + "/start")
     .auth(student, { type: "bearer" })
-    .expect(409);
+    .expect(200);
   assert.equal(
     (
       await request(app)
@@ -326,25 +309,17 @@ test("folder ownership, public sections, independent guest identities and rankin
   ).body._id;
   const settings = {
     allowGuest: true,
-    attemptLimit: 2,
     shuffleQuestions: true,
     shuffleAnswers: true,
     sectionOrder: "group",
     hideSections: true,
     restartNumbers: true,
     shareRanking: true,
-    showScore: true,
-    showCorrect: true,
-    allowReview: true,
-    showExplanation: true,
   };
   const payload = {
     title: "Theo phần",
     description: "",
     instructions: "",
-    duration: 15,
-    startAt: null,
-    endAt: null,
     maxScore: 10,
     passScore: 5,
     examType: "public",
@@ -459,17 +434,23 @@ test("folder ownership, public sections, independent guest identities and rankin
     assert.equal(run.questions[1].text, "Giữa");
     assert.ok(run.sections.every((s: { title: string }) => s.title === ""));
     assert.deepEqual((await agent.get(attempt)).body.questions, run.questions);
-    await agent
-      .patch(attempt + "/answers")
-      .send({
-        answers: run.questions.map((q: { options: string[] }) =>
-          perfect ? q.options.flatMap((v, i) => (v === "hai" ? [] : [i])) : [],
-        ),
-        flags: [],
-        revision: 0,
-      })
-      .expect(200);
-    await agent.post(attempt + "/submit").expect(200);
+    for (const [index, q] of run.questions.entries()) {
+      if (perfect)
+        await agent
+          .post(attempt + "/practice")
+          .send({
+            action: "check",
+            index,
+            answer: q.options.flatMap((v: string, i: number) =>
+              v === "hai" ? [] : [i],
+            ),
+          })
+          .expect(200);
+      await agent
+        .post(attempt + "/practice")
+        .send({ action: perfect ? "next" : "skip", index })
+        .expect(200);
+    }
     const result = (await agent.get(attempt + "/result")).body;
     assert.equal(result.score, perfect ? 10 : 0);
     assert.deepEqual(result.sections, run.sections);
@@ -480,7 +461,7 @@ test("folder ownership, public sections, independent guest identities and rankin
   await guest
     .post(path + "/start")
     .send({ consent, guestName: "Tên khác" })
-    .expect(409);
+    .expect(200);
   const result = (await guest.get(board).expect(200)).body;
   assert.equal(result.total, 2);
   assert.deepEqual(
@@ -501,12 +482,6 @@ test("folder ownership, public sections, independent guest identities and rankin
     .expect(200);
   await guest.get(board).expect(403);
   await api.get(board).auth(teacher, { type: "bearer" }).expect(200);
-  await api
-    .patch(path)
-    .auth(teacher, { type: "bearer" })
-    .send({ ...payload, settings: { ...settings, showScore: false } })
-    .expect(200);
-  await guest.get(board).expect(403);
 });
 
 test("mixed answers, private keys, trash and restore with original history", async () => {
@@ -516,9 +491,6 @@ test("mixed answers, private keys, trash and restore with original history", asy
     title: "Mixed exam",
     description: "",
     instructions: "",
-    duration: 10,
-    startAt: null,
-    endAt: null,
     maxScore: 1.5,
     passScore: 0.5,
     examType: "public",
@@ -526,13 +498,8 @@ test("mixed answers, private keys, trash and restore with original history", asy
     settings: {
       scoring: "direct",
       allowGuest: true,
-      attemptLimit: 1,
       shuffleQuestions: false,
       shuffleAnswers: false,
-      showScore: true,
-      showCorrect: true,
-      allowReview: true,
-      showExplanation: true,
     },
     questions: [
       {
@@ -591,7 +558,7 @@ test("mixed answers, private keys, trash and restore with original history", asy
   await g
     .post(run + "/practice")
     .send({ action: "check", index: 0, answer: "0,5" })
-    .expect(403);
+    .expect(200);
   await request(app).delete(path).auth(other, { type: "bearer" }).expect(404);
   await request(app).delete(path).auth(teacher, { type: "bearer" }).expect(200);
   await request(app)
@@ -603,10 +570,17 @@ test("mixed answers, private keys, trash and restore with original history", asy
     .auth(teacher, { type: "bearer" })
     .expect(404);
   await g
-    .patch(run + "/answers")
-    .send({ revision: 0, answers: ["0.5", [1, 2, 5, 7]], flags: [] })
+    .post(run + "/practice")
+    .send({ action: "next", index: 0 })
     .expect(200);
-  await g.post(run + "/submit").expect(200);
+  await g
+    .post(run + "/practice")
+    .send({ action: "check", index: 1, answer: [1, 2, 5, 7] })
+    .expect(200);
+  await g
+    .post(run + "/practice")
+    .send({ action: "next", index: 1 })
+    .expect(200);
   assert.equal((await g.get(run + "/result").expect(200)).body.score, 1);
   await request(app)
     .delete("/api/folders/" + folder._id)

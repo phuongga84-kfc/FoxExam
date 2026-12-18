@@ -37,7 +37,7 @@ test("Smart Word · teacher review and ten graded submissions", async ({
   ];
   for (const [i, { p, headers }] of teachers.entries()) {
     await p.goto("/app/exams");
-    await p.getByRole("link", { name: "Tạo đề thi" }).first().click();
+    await p.getByRole("link", { name: "Tạo bộ câu hỏi" }).first().click();
     const poll = p.waitForRequest(
       (r) => r.url().includes("/word-imports/") && r.method() === "GET",
     );
@@ -72,7 +72,7 @@ test("Smart Word · teacher review and ten graded submissions", async ({
     await p.getByRole("button", { name: "Tiếp tục" }).click();
     await expect(p.getByLabel("Môn học")).toHaveValue("Toán");
     await p.getByRole("button", { name: "Tiếp tục" }).click();
-    await expect(p.getByLabel("Thời gian (phút)")).toHaveValue("20");
+    await p.getByLabel("Đảo cả câu hỏi và đáp án").uncheck();
     await p.getByLabel("Ai được phép làm?").selectOption("public");
     await p.getByRole("button", { name: "Lưu bản nháp" }).click();
     await p.getByRole("button", { name: "Xuất bản" }).click();
@@ -100,17 +100,27 @@ test("Smart Word · teacher review and ten graded submissions", async ({
         student.locator(".exam-question .image-preview img"),
       ).toBeVisible();
       await student.getByRole("radio", { name: "Hai", exact: true }).check();
+      const advance = async (last = false) => {
+        await student
+          .getByRole("button", { name: "Kiểm tra", exact: true })
+          .click();
+        await student
+          .getByRole("button", {
+            name: last ? "Hoàn thành" : "Câu tiếp theo",
+            exact: true,
+          })
+          .click();
+      };
+      await advance();
       for (const [j, v] of ["Đúng", "Sai", "Đúng", "Sai"].entries())
         await student
           .locator(".truth-row")
           .nth(j)
           .getByRole("button", { name: v, exact: true })
           .click();
+      await advance();
       await student.getByLabel("Trả lời ngắn").fill("1/2");
-      await student
-        .getByRole("button", { name: "Nộp bài", exact: true })
-        .click();
-      await student.getByRole("button", { name: "Xác nhận" }).click();
+      await advance(true);
       await expect(
         student.getByRole("heading", { name: "10 / 10 điểm" }),
       ).toBeVisible();
@@ -118,59 +128,6 @@ test("Smart Word · teacher review and ten graded submissions", async ({
   }
   for (const { student } of accounts) await student.close();
   await other.close();
-});
-test("Word · essay reference, submission and manual grading", async ({
-  page,
-  browser,
-  baseURL,
-}) => {
-  const teacher = await login(page, "teacher", 1);
-  await page.goto("/app/exams/new");
-  await page
-    .locator('input[accept*=".docx"]')
-    .setInputFiles("examples/word/essay.docx");
-  await expect(
-    page.locator(".word-import").getByLabel("Đáp án tham khảo"),
-  ).toHaveValue(/Lập luận/);
-  await page.getByRole("button", { name: "Nhập 1 câu" }).click();
-  await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByLabel("Tên đề thi").fill("Tự luận Word");
-  await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await page.getByLabel("Ai được phép làm?").selectOption("public");
-  await page.getByRole("button", { name: "Lưu bản nháp" }).click();
-  await page.getByRole("button", { name: "Xuất bản" }).click();
-  await page.getByRole("button", { name: "Xác nhận" }).click();
-  await expect(page.getByText("Đang diễn ra", { exact: true })).toBeVisible();
-  const id = new URL(page.url()).pathname.split("/").pop();
-  const q = (
-    await (
-      await page.request.get("/api/exams/" + id, { headers: teacher })
-    ).json()
-  ).questions[0];
-  expect(q.type).toBe("essay");
-  expect(q.points).toBe(2);
-  expect(q.essay.rubric).toEqual([{ name: "Lý do", maxScore: 2 }]);
-  const s = await browser.newPage({ baseURL });
-  const headers = await login(s, "student", 0);
-  const result = await s.request.post("/api/exams/" + id + "/start", {
-    headers,
-    data: {},
-  });
-  await s.goto("/attempt/" + (await result.json())._id);
-  await s.getByLabel("Bài làm tự luận").fill("Lập luận của học sinh.");
-  await s.getByRole("button", { name: "Nộp bài", exact: true }).click();
-  await s.getByRole("button", { name: "Xác nhận" }).click();
-  await expect(s.getByText(/Chờ giáo viên chấm/)).toBeVisible();
-  await page.reload();
-  await page.getByRole("button", { name: "Chấm tự luận (1)" }).click();
-  await page.getByRole("link", { name: /Fox Word student/ }).click();
-  await page.getByLabel("Điểm giáo viên").fill("2");
-  page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: "Xác nhận điểm" }).click();
-  await expect(page.getByText("Lịch sử chấm")).toBeVisible();
-  await s.reload();
-  await expect(s.getByRole("heading", { name: "10 / 10 điểm" })).toBeVisible();
-  await s.close();
 });
 test("Word · missing truth values, selection, cancel and replace", async ({
   page,
@@ -188,13 +145,13 @@ test("Word · missing truth values, selection, cancel and replace", async ({
   await dialog.getByRole("button", { name: "Xác nhận câu" }).click();
   await dialog.getByRole("button", { name: "Nhập 1 câu" }).click();
   await expect(dialog).not.toBeVisible();
-  const source = page.getByLabel("Văn bản đề thi");
+  const source = page.getByLabel("Văn bản bộ câu hỏi");
   const before = await source.inputValue();
   expect(before.match(/\[Sai\]/g)).toHaveLength(4);
   await input.setInputFiles("examples/word/mixed.docx");
   await dialog.getByLabel("Cách nhập").selectOption("replace");
   page.once("dialog", (d) => d.dismiss());
-  await dialog.getByRole("button", { name: "Nhập 4 câu" }).click();
+  await dialog.getByRole("button", { name: "Nhập 3 câu" }).click();
   await expect(source).toHaveValue(before);
   await dialog.getByLabel("Cách nhập").selectOption("add");
   await dialog.getByLabel("Chọn tất cả").uncheck();

@@ -1,18 +1,17 @@
 import { GuestConsent } from "../models/index.js";
 import { consent } from "../validators/domain.js";
-import { validateImages } from "./images.js";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { Attempt, Classroom, Exam } from "../models/index.js";
 import { env } from "../config/env.js";
 import { need, HttpError } from "../utils/http.js";
-import { accessibleExam, examState,examScope } from "./catalog.js";
+import { accessibleExam, examState, examScope } from "./catalog.js";
 import { attemptOrder } from "./attempt-order.js";
-import { fullName, answerInput } from "../validators/domain.js";
+import { fullName } from "../validators/domain.js";
 import { z } from "zod";
-import { grade, validAnswer, practiceFeedback as feedback, practiceInput } from "./grading.js";
-import {studentGoal,recordPractice,combo} from "./smart.js";
+import { grade, validAnswer, practiceFeedback as feedback } from "./grading.js";
+import { studentGoal, recordPractice, combo } from "./smart.js";
 type Run = InstanceType<typeof Attempt>;
 function guest(req: Request) {
   try {
@@ -51,24 +50,37 @@ function ensureGuest(req: Request, res: Response) {
   return guestId;
 }
 
-async function availability(examId: string, actor: string, limit: number) {
+async function availability(examId: string, actor: string) {
   const last = await Attempt.findOne({ examId, actor })
     .sort({ ordinal: -1 })
-    .select("ordinal status deadline")
+    .select("status settings.mode")
     .lean();
-  const attemptsUsed = last?.ordinal ?? 0;
-  const canResume = last?.status === "active" && +last.deadline > Date.now();
-  return { canResume, attemptsUsed, canStart: canResume || limit === 0 || attemptsUsed < limit };
+  return {
+    canResume: last?.status === "active" && last.settings.mode === "practice",
+    canStart: true,
+  };
 }
 
-export function attemptInfo(req: Request, res: Response, exam: InstanceType<typeof Exam>) {
-  const actor = req.actor ? "user:" + req.actor.id : "guest:" + ensureGuest(req, res);
-  return availability(exam._id, actor, exam.settings.attemptLimit);
+export function attemptInfo(
+  req: Request,
+  res: Response,
+  exam: InstanceType<typeof Exam>,
+) {
+  const actor = req.actor
+    ? "user:" + req.actor.id
+    : "guest:" + ensureGuest(req, res);
+  return availability(exam._id, actor);
 }
 
 export async function start(req: Request, res: Response, id: string) {
   const e = await accessibleExam(id, req.actor);
-  need(examState(e) === "ongoing", 409, "Đề thi chưa mở hoặc đã kết thúc");
+  need(
+    examState(e) === "ongoing" &&
+      e.settings.mode === "practice" &&
+      !e.questions.some((q) => String(q.type) === "essay"),
+    409,
+    "Bộ câu hỏi chưa sẵn sàng",
+  );
   need(
     req.actor
       ? req.actor.role === "student"
@@ -81,28 +93,43 @@ export async function start(req: Request, res: Response, id: string) {
   const actor = req.actor ? "user:" + req.actor.id : "guest:" + guestId;
   const last = await Attempt.findOne({ examId: id, actor })
     .sort({ ordinal: -1 })
-    .select("ordinal status deadline questions.questionId questions.optionIds")
+    .select(
+      "ordinal status settings.mode questions.questionId questions.optionIds",
+    )
     .lean();
-  if (last?.status === "active") {
-    if (last.deadline.getTime() > Date.now()) return { _id: last._id };
-    await finish(need(await Attempt.findById(last._id)));
-  }
+  if (last?.status === "active" && last.settings.mode === "practice")
+    return { _id: last._id };
   const ordinal = (last?.ordinal ?? 0) + 1;
-  need(e.settings.attemptLimit === 0 || ordinal <= e.settings.attemptLimit, 409, "Đã hết lượt làm bài");
-  need(!req.actor?.consentRequired,428,"Vui lòng xác nhận điều khoản trước khi bắt đầu");
+  need(
+    !req.actor?.consentRequired,
+    428,
+    "Vui lòng xác nhận điều khoản trước khi bắt đầu",
+  );
   if (!req.actor) {
     const entry = consent.parse(req.body?.consent);
-    const key = {guestId, termsVersion:entry.termsVersion, privacyVersion:entry.privacyVersion};
-    await GuestConsent.updateOne(key,{$setOnInsert:{...entry,guestId,acceptedAt:new Date()}},{upsert:true});
+    const key = {
+      guestId,
+      termsVersion: entry.termsVersion,
+      privacyVersion: entry.privacyVersion,
+    };
+    await GuestConsent.updateOne(
+      key,
+      { $setOnInsert: { ...entry, guestId, acceptedAt: new Date() } },
+      { upsert: true },
+    );
   }
-  const legacy = last && !last.questions[0]?.questionId
-    ? await Attempt.findById(last._id).select("questions.text questions.options questions.type").lean()
-    : null;
-  const { questions, sections } = attemptOrder(e.toObject(), last?.questions, legacy?.questions);
-  const startedAt = new Date();
-  const deadline = new Date(
-    Math.min(+startedAt + e.duration * 60000, e.endAt?.getTime() ?? Infinity),
+  const legacy =
+    last && !last.questions[0]?.questionId
+      ? await Attempt.findById(last._id)
+          .select("questions.text questions.options questions.type")
+          .lean()
+      : null;
+  const { questions, sections } = attemptOrder(
+    e.toObject(),
+    last?.questions,
+    legacy?.questions,
   );
+  const startedAt = new Date();
   const r = await Attempt.create({
     examId: id,
     teacherId: e.teacherId,
@@ -122,25 +149,31 @@ export async function start(req: Request, res: Response, id: string) {
     subject: e.subject,
     ordinal,
     questions,
-    settings: e.settings,
+    settings: {
+      ...e.toObject().settings,
+      showScore: true,
+      showCorrect: true,
+      allowReview: true,
+      showExplanation: true,
+      retryWrong: true,
+    },
     maxScore: e.maxScore,
     passScore: e.passScore,
-    answers: questions.map((q) =>
-      q.type === "short" || q.type === "essay" ? "" : [],
-    ),
+    answers: questions.map((q) => (q.type === "short" ? "" : [])),
     flags: [],
     startedAt,
-    deadline,
   }).catch(async (err: unknown) => {
     // The unique (examId, actor, ordinal) index elects one winner on double-start.
     if ((err as { code?: number }).code !== 11000) throw err;
-    const winner = await Attempt.findOne({ examId: id, actor, ordinal }).select("_id");
+    const winner = await Attempt.findOne({ examId: id, actor, ordinal }).select(
+      "_id",
+    );
     if (!winner) throw err;
     return winner;
   });
   return { _id: r._id };
 }
-export async function finish(run: Run): Promise<Run> {
+async function finish(run: Run): Promise<Run> {
   while (run.status === "active") {
     let correctCount = 0,
       unansweredCount = 0,
@@ -156,38 +189,24 @@ export async function finish(run: Run): Promise<Run> {
       if (g.correct) correctCount++;
       earned += g.earned;
     });
-    const essays = run.questions.flatMap((q, index) =>
-      q.type === "essay"
-        ? [
-            {
-              index,
-              status: "pending",
-              queued: false,
-              tries: 0,
-              availableAt: new Date(),
-              history: [],
-            },
-          ]
-        : [],
-    );
     const updated = await Attempt.findOneAndUpdate(
       { _id: run._id, status: "active", revision: run.revision },
       {
         $set: {
           status: "submitted",
-          ...(run.userId&&run.settings.mode==="practice"&&run.learning?.length===run.questions.length?{pendingFinish:true}:{}),
-          submittedAt: new Date(Math.min(Date.now(), +run.deadline)),
-          ...(essays.length
-            ? { essays, objectivePoints: earned }
-            : {
-                score:
-                  Math.round(
-                    100 *
-                      (run.settings.scoring === "direct"
-                        ? earned
-                        : (run.maxScore * earned) / total),
-                  ) / 100,
-              }),
+          ...(run.userId &&
+          run.settings.mode === "practice" &&
+          run.learning?.length === run.questions.length
+            ? { pendingFinish: true }
+            : {}),
+          submittedAt: new Date(),
+          score:
+            Math.round(
+              100 *
+                (run.settings.scoring === "direct"
+                  ? earned
+                  : (run.maxScore * earned) / total),
+            ) / 100,
           correctCount,
           unansweredCount,
           wrongCount,
@@ -196,19 +215,13 @@ export async function finish(run: Run): Promise<Run> {
       { new: true },
     );
     if (updated) {
-      if(updated.userId && updated.settings.mode==="practice")await recordPractice(updated)
+      if (updated.userId && updated.settings.mode === "practice")
+        await recordPractice(updated);
       return updated;
     }
     run = need(await Attempt.findById(run._id));
   }
   return run;
-}
-export async function expire() {
-  const due = Attempt.find({
-    status: "active",
-    deadline: { $lte: new Date() },
-  }).cursor();
-  for await (const r of due) await finish(r);
 }
 export async function owned(req: Request, id: string, teacher = false) {
   let r = need(
@@ -219,19 +232,36 @@ export async function owned(req: Request, id: string, teacher = false) {
         : { actor: forActor(req) }),
     }),
   );
+  if (r.status === "active") {
+    need(
+      r.settings.mode === "practice",
+      409,
+      "Phiên cũ chỉ được lưu trong lịch sử",
+    );
+    if (r.practiceIndex >= r.questions.length) r = await finish(r);
+  }
   if (
-    r.status === "active" &&
-    (+r.deadline <= Date.now() ||
-      (r.settings.mode === "practice" && r.practiceIndex >= r.questions.length))
-  )
-    r = await finish(r);
-  if(r.userId&&req.actor?.role==="student"&&r.status==="submitted"&&r.settings.mode==="practice"){
-    const current=await Exam.findOne({...await examScope(req.actor),_id:r.examId,"settings.mode":"practice"})
-    const allowed=current&&examState(current)==="ongoing"?current.settings:null
-    r.settings.allowReview&&=!!allowed?.allowReview
-    r.settings.retryWrong&&=!!allowed?.retryWrong
-    r.settings.showCorrect&&=!!allowed?.showCorrect
-    r.settings.showExplanation&&=!!allowed?.showExplanation
+    req.actor?.role !== "teacher" &&
+    r.status === "submitted" &&
+    r.settings.mode === "practice"
+  ) {
+    const current = await Exam.findOne({
+      ...(req.actor
+        ? await examScope(req.actor)
+        : {
+            status: "published",
+            examType: "public",
+            "settings.allowGuest": true,
+          }),
+      _id: r.examId,
+      "settings.mode": "practice",
+    }).select("status settings");
+    const allowed =
+      current && examState(current) === "ongoing" ? current.settings : null;
+    r.settings.allowReview &&= !!allowed;
+    r.settings.retryWrong &&= !!allowed;
+    r.settings.showCorrect &&= !!allowed;
+    r.settings.showExplanation &&= !!allowed;
   }
   return r;
 }
@@ -245,113 +275,67 @@ function sectionView(r: Run) {
     restartNumbers: !!r.settings.restartNumbers,
   };
 }
-function permitted(r:Run,index:number,a:Parameters<typeof grade>[1]){
- const f=feedback(r.questions[index],a)
- return {...f,key:r.settings.showCorrect?f.key:[],explanation:r.settings.showExplanation?f.explanation:""}
-}
-function localCheck(r: Run, index: number) {
-  if (r.settings.mode !== "practice" || (r.status !== "active" && !r.settings.retryWrong)) return {};
-  const q = r.questions[index];
-  const explanation = r.settings.showExplanation ? q.explanation : "";
-  if (r.settings.showCorrect) {
-    return { grading: { correct: q.correct, accepted: q.accepted, scale: q.scale, explanation } };
-  }
-  // This hides the literal key, but any offline verifier allows testing guesses.
-  const answers = q.type === "short" ? q.accepted ?? [] :
-    q.type === "boolean" ? [q.options.map((_, i) => 2 * i + Number(q.correct.includes(i)))] :
-    [q.correct];
-  const hashes = answers.map(a => createHash("sha256")
-    .update(practiceInput(r._id, index, a)).digest("hex"));
-  return { check: { hashes, explanation } };
+function permitted(r: Run, index: number, a: Parameters<typeof grade>[1]) {
+  const f = feedback(r.questions[index], a);
+  return {
+    ...f,
+    key: r.settings.showCorrect ? f.key : [],
+    explanation: r.settings.showExplanation ? f.explanation : "",
+  };
 }
 export function view(r: Run) {
+  need(r.settings.mode === "practice", 409, "Xem kết quả trong lịch sử");
   if (
     r.status === "submitted" &&
-    !r.settings.allowReview &&
-    !(r.settings.mode === "practice" && r.settings.retryWrong)
-  ) {
+    !r.settings.retryWrong &&
+    !r.settings.allowReview
+  )
     return {
       _id: r._id,
-      title: r.title,
       status: r.status,
-      name: r.name,
-      deadline: r.deadline,
-      revision: r.revision,
-      answers: [],
-      flags: [],
       questions: [],
+      answers: [],
+      checked: [],
+      practiceIndex: 0,
     };
-  }
   return {
     _id: r._id,
     title: r.title,
     status: r.status,
     name: r.name,
     ...sectionView(r),
-    deadline: r.deadline,
-    ...(r.settings.mode === "practice" &&
-    r.status === "submitted" &&
-    r.settings.retryWrong
+    startedAt: r.startedAt,
+    ...(r.status === "submitted" && r.settings.retryWrong
       ? {
           reviewIndices: r.questions.flatMap((q, i) =>
             grade(q, r.answers[i]).correct ? [] : [i],
           ),
         }
       : {}),
-    ...(r.settings.mode === "practice" ? { practiceSync: true, student:!!r.userId,canSave:!!r.userId&&r.settings.allowReview,...combo(r) } : {}),
+    student: !!r.userId,
+    canSave: !!r.userId && r.settings.allowReview,
+    ...combo(r),
     reviewIndex: r.reviewIndex ?? 0,
     feedback:
-      r.settings.mode === "practice" &&
-      r.status === "active" &&
-      r.checked.includes(r.practiceIndex)
-        ? permitted(r,r.practiceIndex,r.answers[r.practiceIndex])
+      r.status === "active" && r.checked.includes(r.practiceIndex)
+        ? permitted(r, r.practiceIndex, r.answers[r.practiceIndex])
         : undefined,
-    practice: r.settings.mode === "practice",
+    practice: true,
     practiceIndex: r.practiceIndex,
     checked: r.checked,
     retryWrong: r.settings.retryWrong,
     answers: r.answers,
-    flags: r.flags,
+
     revision: r.revision,
-    questions: r.questions.map((q, index) => ({
+    questions: r.questions.map((q) => ({
       questionId: q.questionId,
       optionIds: q.optionIds,
       text: q.text,
       options: q.options,
       type: q.type,
       points: q.points,
-      instructions: q.essay?.instructions,
-      limit: q.essay?.limit,
-      allowImage: !!r.userId && q.essay?.allowImage,
-      ...localCheck(r, index),
     })),
   };
-}
-export async function save(req: Request, id: string) {
-  const r = await owned(req, id),
-    v = answerInput.parse(req.body);
-  need(r.status === "active", 409, "Lượt thi đã kết thúc");
-  need(
-    v.answers.length === r.questions.length &&
-      v.flags.every((i) => i < r.questions.length) &&
-      r.settings.mode !== "practice" &&
-      v.answers.every((a, i) => validAnswer(r.questions[i], a)),
-    400,
-    "Câu trả lời không hợp lệ",
-  );
-  await validateImages(r, v.answers);
-  const updated = await Attempt.findOneAndUpdate(
-    {
-      _id: id,
-      revision: v.revision,
-      status: "active",
-      deadline: { $gt: new Date() },
-    },
-    { $set: { answers: v.answers, flags: v.flags }, $inc: { revision: 1 } },
-    { new: true },
-  );
-  if (!updated) throw new HttpError(409, "Bài làm đã thay đổi hoặc hết giờ");
-  return { revision: updated.revision };
 }
 function sectionScores(run: Run) {
   const total = run.questions.reduce((sum, q) => sum + q.points, 0);
@@ -379,50 +363,47 @@ function sectionScores(run: Run) {
   });
 }
 export async function result(r: Run, teacher: boolean) {
-  need(r.status === "submitted", 409, "Bài làm chưa nộp");
-  const current = teacher ? null : await Exam.findById(r.examId)
-    .select("settings.attemptLimit examType code")
-    .lean();
+  need(r.status === "submitted", 409, "Phiên chưa hoàn thành");
+  const current = teacher
+    ? null
+    : await Exam.findById(r.examId)
+        .select("settings.shareRanking settings.mode status examType code")
+        .lean();
   return {
     _id: r._id,
     title: r.title,
     examId: r.examId,
-    ...(current ? {
-      code: current.code,
-      examType: current.examType,
-      ...await availability(r.examId, r.actor, current.settings.attemptLimit ?? 0),
-    } : {}),
-    ...(!teacher&&r.settings.mode==="practice"?{practice:true,student:!!r.userId,total:r.questions.length,...combo(r)}:{}),
-    essays: r.essays?.map((e) => ({
-      index: e.index,
-      status: e.status === "finalized" ? "finalized" : "pending",
-      grading:
-        e.status === "finalized"
-          ? e.gradedBy === "gemini"
-            ? "gemini"
-            : "teacher"
-          : e.status === "failed"
-            ? "failed"
-            : e.queued
-              ? "grading"
-              : e.status === "ai_graded"
-                ? "reviewing"
-                : "teacher",
-      ...(e.status === "finalized" && (teacher || r.settings.showScore)
-        ? {
-            finalScore: e.finalScore ?? e.teacherScore,
-            feedback:
-              teacher || r.settings.allowReview
-                ? e.gradedBy === "gemini"
-                  ? e.suggestion?.feedback
-                  : e.teacherFeedback
-                : undefined,
-            teacherScore: e.teacherScore,
-            teacherFeedback:
-              teacher || r.settings.allowReview ? e.teacherFeedback : undefined,
-          }
-        : {}),
-    })),
+    ...(r.settings.mode === "practice" &&
+    r.settings.allowReview &&
+    current?.status === "published" &&
+    current.settings.mode === "practice"
+      ? {
+          code: current.code,
+          examType: current.examType,
+          canStart: true,
+        }
+      : {}),
+    ...(!teacher && r.settings.mode === "practice"
+      ? {
+          practice: true,
+          student: !!r.userId,
+          total: r.questions.length,
+          ...combo(r),
+        }
+      : {}),
+    essays: r.essays
+      ?.filter((e) => e.status === "finalized")
+      .map((e) => ({
+        index: e.index,
+        finalScore:
+          teacher || r.settings.showScore
+            ? (e.finalScore ?? e.teacherScore)
+            : undefined,
+        feedback:
+          teacher || r.settings.allowReview
+            ? (e.teacherFeedback ?? e.suggestion?.feedback)
+            : undefined,
+      })),
     retryWrong: r.settings.mode === "practice" && r.settings.retryWrong,
     reviewIndices:
       r.settings.mode === "practice" && r.settings.retryWrong
@@ -431,17 +412,11 @@ export async function result(r: Run, teacher: boolean) {
           )
         : [],
     canRank:
-      r.settings.mode !== "practice" &&
-      (teacher ||
-        (typeof r.score === "number" &&
-          !!(
-            r.settings.showScore &&
-            (await Exam.exists({
-              _id: r.examId,
-              "settings.shareRanking": true,
-              "settings.showScore": true,
-            }))
-          ))),
+      r.settings.allowReview &&
+      r.settings.mode === "practice" &&
+      !!current?.settings.shareRanking &&
+      current.status === "published" &&
+      r.settings.showScore,
     name: r.name,
     startedAt: r.startedAt,
     submittedAt: r.submittedAt,
@@ -465,6 +440,7 @@ export async function result(r: Run, teacher: boolean) {
             optionIds: q.optionIds,
             bookmarkable:
               !teacher &&
+              r.settings.mode === "practice" &&
               r.userId &&
               r.settings.showCorrect &&
               q.type !== "essay" &&
@@ -474,7 +450,11 @@ export async function result(r: Run, teacher: boolean) {
             type: q.type,
             answer: r.answers[i],
             ...(q.type !== "essay" && (teacher || r.settings.showCorrect)
-              ? { correct: q.correct, accepted: q.accepted, ...reviewState(q,r.answers[i]) }
+              ? {
+                  correct: q.correct,
+                  accepted: q.accepted,
+                  ...reviewState(q, r.answers[i]),
+                }
               : {}),
             ...(teacher || r.settings.showExplanation
               ? { explanation: q.explanation }
@@ -484,9 +464,12 @@ export async function result(r: Run, teacher: boolean) {
       : {}),
   };
 }
-function reviewState(q:Parameters<typeof grade>[0],a:Parameters<typeof grade>[1]){
-const g=grade(q,a);
-return {outcome:!g.complete?"blank":g.correct?"correct":"wrong"};
+function reviewState(
+  q: Parameters<typeof grade>[0],
+  a: Parameters<typeof grade>[1],
+) {
+  const g = grade(q, a);
+  return { outcome: !g.complete ? "blank" : g.correct ? "correct" : "wrong" };
 }
 export async function practice(req: Request, id: string) {
   const r = await owned(req, id);
@@ -515,8 +498,19 @@ export async function practice(req: Request, id: string) {
   need(q, 400, "Câu hỏi không tồn tại");
   const review = r.status === "submitted";
   if (sync) {
-    if (r.practiceOperation === sync.id && r.revision === sync.revision + 1)
-      return { revision: r.revision };
+    if (
+      r.practiceOperation === sync.id &&
+      r.revision === sync.revision + 1 &&
+      sync.review === review &&
+      (!review || r.settings.retryWrong)
+    )
+      return action === "check" && r.checked.includes(index)
+        ? {
+            ...permitted(r, index, r.answers[index]),
+            ...combo(r),
+            revision: r.revision,
+          }
+        : { ok: true, revision: r.revision };
     need(
       sync.revision === r.revision && review === sync.review,
       409,
@@ -553,7 +547,6 @@ export async function practice(req: Request, id: string) {
     _id: id,
     revision: r.revision,
     status: "active",
-    deadline: { $gt: new Date() },
   };
   if (action === "check") {
     need(
@@ -564,29 +557,49 @@ export async function practice(req: Request, id: string) {
     const g = grade(q, answer!);
     need(g.complete, 400, "Hãy trả lời đầy đủ trước khi kiểm tra");
     if (!review && !r.checked.includes(index)) {
-      const goal=r.userId?await studentGoal(r.userId):0
-      const saved=need(
-        await Attempt.findOneAndUpdate(filter, {
-          ...(r.userId?{$push:{learning:{at:new Date(),index,goal,pending:true}}}:{}),
-          $set: { ...marker, ["answers." + index]: answer },
-          $addToSet: { checked: index },
-          $inc: { revision: 1 },
-        },{new:true}),
+      const goal = r.userId ? await studentGoal(r.userId) : 0;
+      const saved = need(
+        await Attempt.findOneAndUpdate(
+          filter,
+          {
+            ...(r.userId
+              ? {
+                  $push: {
+                    learning: { at: new Date(), index, goal, pending: true },
+                  },
+                }
+              : {}),
+            $set: { ...marker, ["answers." + index]: answer },
+            $addToSet: { checked: index },
+            $inc: { revision: 1 },
+          },
+          { new: true },
+        ),
         409,
         "Tiến độ đã thay đổi",
       );
-      if(saved.userId) {
-        const reward=await recordPractice(saved)
-        if (sync) return { revision: saved.revision, reward };
-        return {...permitted(saved,index,answer!),...combo(saved),revision:saved.revision,reward,first:true}
+      if (saved.userId) {
+        const reward = await recordPractice(saved);
+        return {
+          ...permitted(saved, index, answer!),
+          ...combo(saved),
+          revision: saved.revision,
+          reward,
+          first: true,
+        };
       }
-      if(!sync)return {...permitted(saved,index,answer!),...combo(saved),revision:saved.revision,first:true}
-    }
-    if (sync)
       return {
-        revision: r.revision + Number(!review && !r.checked.includes(index)),
+        ...permitted(saved, index, answer!),
+        ...combo(saved),
+        revision: saved.revision,
+        first: true,
       };
-    return {...permitted(r,index,answer!),...combo(r),revision:r.revision};
+    }
+    return {
+      ...permitted(r, index, answer!),
+      ...combo(r),
+      revision: r.revision,
+    };
   }
   need(
     action === "skip" || r.checked.includes(index),

@@ -38,7 +38,22 @@ export type Card = Memory & {
   back: string;
   ref?: string;
 };
+type Activity = {
+  id: string;
+  title: string;
+  done: boolean;
+  at: string;
+  code?: string;
+  progress: number;
+  size: number;
+  score?: number;
+  max: number;
+};
 export type Profile = Level & {
+  recent: Activity[];
+  active: Activity[];
+  completed: number;
+  types: { name: string; n: number; hits: number }[];
   sourceXP: number;
   goal: number;
   today: string;
@@ -60,13 +75,6 @@ export type Profile = Level & {
     hits: number;
   }[];
   trend: { date: string; n: number; hits: number }[];
-  recent: {
-    id: string;
-    title: string;
-    done: boolean;
-    at: string;
-    code?: string;
-  }[];
   ledger: {
     _id: string;
     xp: number;
@@ -159,7 +167,7 @@ export function StudySummary({ r }: { r: Result }) {
           {!!weak?.length && (
             <p>Nên ôn tiếp · {weak.map((s) => s.name).join(", ")}</p>
           )}
-          <Link to="/app/smart?tab=1">Mở sổ tay câu sai</Link>
+          <Link to="/app?tab=1">Mở sổ tay câu sai</Link>
         </>
       )}
       {!r.student && (
@@ -170,11 +178,18 @@ export function StudySummary({ r }: { r: Result }) {
       )}
       <div className="sl-row">
         {r.code && r.canStart !== false && (
-          <Link className="primary" to={r.examType === "class" ? "/app/exams/" + r.examId : "/join/" + r.code}>
+          <Link
+            className="primary"
+            to={
+              r.examType === "class"
+                ? "/app/exams/" + r.examId
+                : "/join/" + r.code
+            }
+          >
             Luyện tập lại
           </Link>
         )}
-        {r.student && <Link to="/app/smart">Smart Learning</Link>}
+        {r.student && <Link to="/app">Tổng quan</Link>}
       </div>
     </section>
   );

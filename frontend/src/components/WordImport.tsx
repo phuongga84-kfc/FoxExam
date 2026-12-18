@@ -23,7 +23,6 @@ type Paper = {
   formulas: number;
   source: string;
   title?: string;
-  duration?: number;
   subject?: string;
   gradeLevel?: string;
   instructions?: string;
@@ -33,14 +32,13 @@ const names = {
   multiple: "Nhiều đáp án",
   boolean: "Đúng/sai",
   short: "Trả lời ngắn",
-  essay: "Tự luận",
 };
 const missing = ({ question: q, states }: Row) =>
   q.type === "boolean"
     ? q.options.length !== 4 || q.options.some((_, i) => states[i] == null)
     : q.type === "short"
       ? !q.accepted?.every((a) => a.trim()) || !q.accepted.length
-      : q.type !== "essay" && !q.correct.length;
+      : !q.correct.length;
 const invalid = (r: Row) =>
   missing(r) ||
   !r.question.points ||
@@ -180,9 +178,6 @@ export function WordImport({
             options: [],
             correct: [],
             accepted: undefined,
-            essay: q.essay
-              ? { ...q.essay, reference: "", rubric: [] }
-              : undefined,
             explanation: "",
           },
           states: [],
@@ -207,7 +202,6 @@ export function WordImport({
             q.text,
             b.text,
             ...(q.options.length ? b.options : []),
-            b.essay?.reference,
             b.accepted?.join(" | "),
           ]
             .filter(Boolean)
@@ -296,7 +290,7 @@ export function WordImport({
           dialog.current?.showModal();
         }}
       >
-        <FileUp size={16} /> Tạo đề từ Word
+        <FileUp size={16} /> Nhập từ Word
       </button>
       <input
         ref={input}
@@ -457,7 +451,7 @@ export function WordImport({
                       value={q.type}
                       onChange={(e) => {
                         const type = e.target.value as Question["type"];
-                        const open = type === "short" || type === "essay";
+                        const open = type === "short";
                         edit({
                           states: [],
                           issues: ["Kiểm tra sau khi đổi loại"],
@@ -479,17 +473,6 @@ export function WordImport({
                                   ? q.options
                                   : ["", ""],
                             accepted: type === "short" ? [""] : undefined,
-                            essay:
-                              type === "essay"
-                                ? {
-                                    instructions: "",
-                                    reference: "",
-                                    rubric: [],
-                                    strictness: "tiêu chuẩn",
-                                    limit: 5000,
-                                    ai: false,
-                                  }
-                                : undefined,
                           },
                         });
                       }}
@@ -645,62 +628,6 @@ export function WordImport({
                         }
                       />
                     </label>
-                  )}
-                  {q.essay && (
-                    <>
-                      {q.essay.rubric.map((criterion, k) => (
-                        <div className="word-option" key={k}>
-                          <label>
-                            Tiêu chí
-                            <input
-                              value={criterion.name}
-                              onChange={(e) =>
-                                change({
-                                  essay: {
-                                    ...q.essay!,
-                                    rubric: q.essay!.rubric.map((v, i) =>
-                                      i === k
-                                        ? { ...v, name: e.target.value }
-                                        : v,
-                                    ),
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Điểm tiêu chí
-                            <input
-                              type="number"
-                              value={criterion.maxScore}
-                              onChange={(e) =>
-                                change({
-                                  essay: {
-                                    ...q.essay!,
-                                    rubric: q.essay!.rubric.map((v, i) =>
-                                      i === k
-                                        ? { ...v, maxScore: +e.target.value }
-                                        : v,
-                                    ),
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                        </div>
-                      ))}
-                      <label>
-                        Đáp án tham khảo
-                        <textarea
-                          value={q.essay.reference}
-                          onChange={(e) =>
-                            change({
-                              essay: { ...q.essay!, reference: e.target.value },
-                            })
-                          }
-                        />
-                      </label>
-                    </>
                   )}
                   <label>
                     Lời giải

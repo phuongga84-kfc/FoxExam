@@ -1,21 +1,12 @@
-import { expect, it } from "vitest";
-import {
-  practiceActions,
-  countsForReward,
-} from "../../frontend/src/components/practiceActions";
+import { it } from "node:test";
+import assert from "node:assert/strict";
+import { practiceActions } from "../../frontend/src/components/practiceActions";
+
 it("keeps the right slot for checking before and after retry", () => {
-  expect(practiceActions(undefined)).toEqual(["skip", "check"]);
-  expect(practiceActions(false)).toEqual(["next", "retry"]);
-  expect(practiceActions(undefined).at(-1)).toBe("check");
+  assert.deepEqual(practiceActions(undefined), ["skip", "check"]);
+  assert.deepEqual(practiceActions(false), ["next", "retry"]);
+  assert.equal(practiceActions(undefined).at(-1), "check");
 });
 it("keeps next primary after a correct answer", () => {
-  expect(practiceActions(true)).toEqual(["next"]);
-});
-it("only the first check can change rewards", () => {
-  expect(countsForReward(false, false)).toBe(true);
-  expect(countsForReward(false, true)).toBe(false);
-});
-it("review never grants a reward", () => {
-  expect(countsForReward(true, false)).toBe(false);
-  expect(countsForReward(true, true)).toBe(false);
+  assert.deepEqual(practiceActions(true), ["next"]);
 });

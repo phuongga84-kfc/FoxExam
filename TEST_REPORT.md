@@ -1,3 +1,22 @@
+# FoxExam · Kiểm thử nền tảng luyện tập ngày 17/12/2026
+
+Trước thay đổi tại 41e484a, typecheck và build thành công, 42/42 test backend qua. Lần Playwright ban đầu gặp lỗi môi trường Chrome/FFmpeg và treo khi kết thúc. Không có số liệu E2E ban đầu đủ tin cậy để so sánh.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| npm run typecheck | Qua cả hai workspace |
+| npm run build | Qua cả hai workspace |
+| npm test | 40/40 |
+| npm run test:e2e | 40/40 trong 6,7 phút |
+| npm run test:qa | 5/5 trong 2,8 phút |
+| tsx --test backend/test/history.test.ts tests/practice/actions.test.ts | 4/4, bao gồm hai ca cũng thuộc bộ backend |
+
+Dùng Chrome trên Windows, API loopback và MongoDB tạm. Suite E2E chạy một worker trên cổng 4595/5595, QA dùng 4696/5696. Giới hạn yêu cầu xác thực riêng cho browser-server là 160 thay vì 40 do mọi tài khoản dùng chung IP. Cấu hình bình thường không đổi. SMTP trong QA dùng hộp thư giả lập. Các ca liên quan XP được kiểm tra tại API sau khi bỏ hàm dự đoán thưởng trên web.
+
+Đã kiểm tra giao bộ cho lớp, chia sẻ, khách và tài khoản, đóng mở phiên, mất mạng, gửi lặp, xung đột revision, đồng bộ nhiều học sinh, câu bỏ qua, lần trả lời đầu, ôn sai, tiến độ, chủ đề, sổ tay, xếp hạng, Word có ảnh và công thức, thùng rác, lịch sử và quyền. Kiểm tra trên nhiều kích thước màn hình cùng giao diện sáng/tối. Dữ liệu lịch sử do test tạo. Không thử trên Atlas, SMTP thật, Firefox, WebKit hay hạ tầng production.
+
+## Báo cáo các phiên bản trước
+
 # FoxExam · Kiểm thử đảo đề ngày 16/12/2026
 
 ## Luyện tập trên điện thoại · 16/12/2026

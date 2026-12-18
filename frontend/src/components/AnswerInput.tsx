@@ -1,5 +1,4 @@
-import { toast } from "../services/api";
-import { RichText, ContentTools } from "../components/RichText";
+import { RichText } from "../components/RichText";
 import { Check } from "lucide-react";
 import type { Run, Answer } from "../types";
 type Item = Run["questions"][number];
@@ -23,33 +22,6 @@ export function AnswerInput({
   onChange: (a: Answer) => void;
   n: number;
 }) {
-  if (q.type === "essay") {
-    const value = typeof answer === "string" ? answer : "";
-    return (
-      <fieldset disabled={disabled}>
-        <p>
-          <RichText value={q.instructions ?? ""} />
-        </p>
-        <label>
-          Bài làm tự luận
-          <textarea
-            value={value}
-            maxLength={q.limit}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </label>
-        <ContentTools
-          value={value}
-          set={(text) => {
-            if (text.length <= (q.limit ?? 12000)) onChange(text);
-            else toast("Nội dung vượt giới hạn ký tự", true);
-          }}
-          images={!!q.allowImage}
-          questionIndex={n}
-        />
-      </fieldset>
-    );
-  }
   if (q.type === "short")
     return (
       <label>

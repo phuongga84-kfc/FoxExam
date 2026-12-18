@@ -2,6 +2,7 @@ import { Attempt, Classroom, Exam } from "../models/index.js";
 import { myClasses, describe, examScope } from "./catalog.js";
 import type { Actor } from "../utils/http.js";
 export type Scope = {
+  "settings.mode"?: string | { $ne: string };
   status?: "active" | "submitted";
   teacherId?: string;
   userId?: string;
@@ -11,7 +12,7 @@ export type Scope = {
 };
 export async function measures(scope: Scope, visibleOnly = false) {
   const [data] = await Attempt.aggregate([
-    { $match: scope },
+    { $match: { ...scope, "settings.mode": "practice" } },
     {
       $facet: {
         totals: [
@@ -29,7 +30,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
-              score: {$type:"number"},
+              score: { $type: "number" },
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -50,7 +51,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
-              score: {$type:"number"},
+              score: { $type: "number" },
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -73,7 +74,7 @@ export async function measures(scope: Scope, visibleOnly = false) {
           {
             $match: {
               status: "submitted",
-              score: {$type:"number"},
+              score: { $type: "number" },
               ...(visibleOnly ? { "settings.showScore": true } : {}),
             },
           },
@@ -138,9 +139,16 @@ export async function dashboard(a: Actor) {
     classes = myClasses(a);
   const ids = await Classroom.distinct("_id", classes);
   const exams = teacher
-    ? await examScope(a)
-    : { status: "published", classIds: { $in: ids } };
-  const scope = teacher ? { teacherId: a.id } : { userId: a.id };
+    ? { ...(await examScope(a)), "settings.mode": "practice" }
+    : {
+        status: "published",
+        "settings.mode": "practice",
+        classIds: { $in: ids },
+      };
+  const scope = {
+    ...(teacher ? { teacherId: a.id } : { userId: a.id }),
+    "settings.mode": "practice",
+  };
   const [
     summary,
     students,
@@ -149,8 +157,6 @@ export async function dashboard(a: Actor) {
     recentExams,
     activity,
     done,
-    open,
-    upcoming,
   ] = await Promise.all([
     measures(scope, !teacher),
     teacher ? Classroom.distinct("members", classes) : [],
@@ -171,20 +177,6 @@ export async function dashboard(a: Actor) {
           status: "submitted",
           examId: { $in: await Exam.distinct("_id", exams) },
         }),
-    Exam.find({
-      ...exams,
-      status: "published",
-      $and: [
-        { $or: [{ startAt: null }, { startAt: { $lte: new Date() } }] },
-        { $or: [{ endAt: null }, { endAt: { $gt: new Date() } }] },
-      ],
-    })
-      .select("title")
-      .limit(8),
-    Exam.find({ ...exams, status: "published", startAt: { $gt: new Date() } })
-      .select("title startAt")
-      .sort({ startAt: 1 })
-      .limit(8),
   ]);
   return {
     ...summary,
@@ -201,7 +193,5 @@ export async function dashboard(a: Actor) {
     recentClasses,
     recentExams: await Promise.all(recentExams.map((e) => describe(e))),
     activity,
-    open,
-    upcoming,
   };
 }

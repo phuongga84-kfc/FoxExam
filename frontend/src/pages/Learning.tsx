@@ -50,7 +50,7 @@ export function History() {
           Trạng thái
           <select name="status">
             <option value="">Tất cả</option>
-            <option value="submitted">Đã nộp</option>
+            <option value="submitted">Đã hoàn thành</option>
             <option value="active">Đang làm</option>
           </select>
         </label>
@@ -70,20 +70,24 @@ export function History() {
           {q.data.items.map((r) => (
             <article className="line" key={r._id}>
               <div>
-                <Link
-                  to={
-                    (r.status === "active" ? "/attempt/" : "/result/") + r._id
-                  }
-                >
-                  {r.title}
-                </Link>
+                {r.legacy && r.status === "active" ? (
+                  <strong>{r.title} · Lịch sử</strong>
+                ) : (
+                  <Link
+                    to={
+                      (r.status === "active" ? "/attempt/" : "/result/") + r._id
+                    }
+                  >
+                    {r.title}
+                  </Link>
+                )}
                 <small>
-                  {r.examCode} · {r.classNames.join(", ") || "Thi tự do"}
+                  {r.examCode} · {r.classNames.join(", ") || "Công khai"}
                 </small>
                 <small>
                   Bắt đầu {date(r.startedAt)}{" "}
                   {r.submittedAt &&
-                    " · Nộp " +
+                    " · Hoàn thành " +
                       date(r.submittedAt) +
                       " · " +
                       Math.round(
@@ -94,14 +98,16 @@ export function History() {
                 </small>
               </div>
               <div>
-                {r.status === "active" ? "Đang làm" : "Đã nộp"} ·{" "}
-                {r.score !== undefined
-                  ? r.score + " / " + r.maxScore
-                  : "Chưa công bố điểm"}
+                {r.legacy
+                  ? "Lịch sử"
+                  : r.status === "active"
+                    ? "Đang luyện tập"
+                    : "Đã hoàn thành"}{" "}
+                · {r.score !== undefined ? r.score + " / " + r.maxScore : "—"}
               </div>
             </article>
           ))}
-          {!q.data.total && <Empty>Chưa có lượt thi phù hợp.</Empty>}
+          {!q.data.total && <Empty>Chưa có phiên phù hợp.</Empty>}
           <Pager page={page} set={paginate} total={q.data.total} />
         </section>
       )}
@@ -177,7 +183,7 @@ export function Analytics() {
       <Head title="Phân tích học tập" />
       <div className="metrics">
         {Object.entries({
-          "Lượt thi": s.count,
+          "Phiên luyện tập": s.count,
           "Đề đã hoàn thành": v.completedExams,
           "Điểm trung bình": s.average?.toFixed(2),
           "Điểm cao nhất": s.highest,
@@ -192,7 +198,7 @@ export function Analytics() {
       </div>
       <div className="bento">
         <section className="panel">
-          <h2>Điểm qua các lượt thi (%)</h2>
+          <h2>Điểm qua các phiên (%)</h2>
           {v.trend.length ? (
             <svg
               viewBox="0 0 500 120"
@@ -255,7 +261,7 @@ export function Analytics() {
           }))}
         />
         <Bars
-          title="Lượt thi theo tháng"
+          title="Phiên luyện tập theo tháng"
           max={Math.max(1, ...v.months.map((x) => x.count))}
           rows={v.months.map((x) => ({
             label: x.month,

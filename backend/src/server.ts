@@ -1,9 +1,7 @@
-import { processEssay } from "./services/essays.js";
 import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { app } from "./app.js";
 import { recoverPractice } from "./services/smart.js";
-import { expire } from "./services/attempts.js";
 const { MONGODB_URI, MONGODB_USERNAME, MONGODB_PASSWORD, MONGODB_DATABASE } =
   env;
 if (Boolean(MONGODB_USERNAME) !== Boolean(MONGODB_PASSWORD)) {
@@ -23,7 +21,6 @@ try {
   process.exit(1);
 }
 await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-await processEssay();
 const server = app.listen(env.PORT, () =>
   console.log("FoxExam API listening on " + env.PORT),
 );
@@ -32,10 +29,9 @@ const timer = setInterval(async () => {
   if (busy) return;
   busy = true;
   try {
-    await expire();
     await recoverPractice();
   } catch {
-    console.error("Could not finalize expired attempts");
+    console.error("Practice recovery failed");
   } finally {
     busy = false;
   }

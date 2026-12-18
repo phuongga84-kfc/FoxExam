@@ -122,13 +122,6 @@ export function recognize(
           );
         return;
       }
-      if (!final && kind(part.title) === "essay" && q && field === "criteria") {
-        q.criteria = append(
-          q.criteria,
-          rows.map((row) => row.join("\t")).join("\n"),
-        );
-        return;
-      }
       if (final) {
         for (const row of rows)
           if (/^\d+$/.test(row[0])) key(+row[0], row.slice(1).join(" "));
@@ -396,179 +389,171 @@ export function recognize(
       styleStats.set(flag, stat);
     }
   }
-  const items = drafts.map((d) => {
-    const c = d.choices,
-      issues = d.issues;
-    const inline = c.map((o) =>
-      /(?:\s+|^)[([]?(Đúng|Sai|True|False|Đ|S)[)\]]?\.?$/iu.exec(o.text),
-    );
-    const tf = d.keys.map(truths).filter(Boolean);
-    const forced = kind(d.part.title);
-    const symbol =
-      c.length && c.every((o) => /^[a-d]\)$/.test(o.label))
-        ? "boolean"
-        : c.length && c.every((o) => /^[A-L]\.$/.test(o.label))
-          ? "single"
-          : undefined;
-    const type =
-      forced ??
-      symbol ??
-      (tf.length || inline.some(Boolean) || kind(d.text) === "boolean"
-        ? "boolean"
-        : c.length
-          ? "single"
-          : d.reference ||
-              d.criteria ||
-              /^(phân tích|trình bày|viết bài)/iu.test(d.text)
-            ? "essay"
-            : "short");
-    if (
-      (symbol && symbol !== type) ||
-      (tf.length && type !== "boolean") ||
-      (!forced && !symbol && !c.length && !d.keys.length)
-    )
-      issues.push("Kiểm tra loại câu");
-    if (seen.has(d.text)) issues.push("Nội dung trùng");
-    seen.add(d.text);
-    const question: Question = {
-      text: d.text,
-      type,
-      options: c.map((o) => o.text),
-      correct: [],
-      points: d.points ?? (type === "essay" ? 0 : type === "short" ? 0.5 : 1),
-      explanation: d.explanation,
-    };
-    const states: (boolean | null)[] = c.map(() => null);
-    if (type === "boolean") {
-      c.forEach((o, i) => {
-        const vals = new Set(tf.map((a) => a?.[i]).filter((v) => v != null));
-        if (inline[i]) {
-          vals.add(bool(inline[i]![1]));
-          question.options[i] = o.text.slice(0, inline[i]!.index).trim();
-        }
-        if (o.star) vals.add(true);
-        if (
-          o.style.length &&
-          o.style.some((k) => c.some((other) => !other.style.includes(k))) &&
-          !vals.size
-        )
-          issues.push("Xác nhận định dạng ý " + o.label);
-        if (vals.size === 1) states[i] = [...vals][0]!;
-        if (vals.size > 1) issues.push("Mâu thuẫn ý " + o.label);
-        if (states[i]) question.correct.push(i);
-      });
-      if (d.keys.some((k) => !truths(k)))
-        issues.push("Đáp án không khớp đúng/sai");
-    } else if (type === "single") {
-      const evidence: string[] = [];
-      const stars = c.flatMap((o, i) => (o.star ? [i] : []));
-      if (stars.length) evidence.push(stars.join(","));
-      for (const k of d.keys) {
-        if (!/^[A-L](?:[\s,;+]+[A-L])*\.?$/i.test(k)) {
-          issues.push("Kiểm tra đáp án");
-          continue;
-        }
-        evidence.push(
-          [...k.toUpperCase().matchAll(/[A-L]/g)]
-            .map((x) => x[0].charCodeAt(0) - 65)
-            .sort((a, b) => a - b)
-            .join(","),
-        );
+  const items = drafts
+    .map((d) => {
+      const c = d.choices,
+        issues = d.issues;
+      const inline = c.map((o) =>
+        /(?:\s+|^)[([]?(Đúng|Sai|True|False|Đ|S)[)\]]?\.?$/iu.exec(o.text),
+      );
+      const tf = d.keys.map(truths).filter(Boolean);
+      const forced = kind(d.part.title);
+      const symbol =
+        c.length && c.every((o) => /^[a-d]\)$/.test(o.label))
+          ? "boolean"
+          : c.length && c.every((o) => /^[A-L]\.$/.test(o.label))
+            ? "single"
+            : undefined;
+      const type =
+        forced ??
+        symbol ??
+        (tf.length || inline.some(Boolean) || kind(d.text) === "boolean"
+          ? "boolean"
+          : c.length
+            ? "single"
+            : d.reference ||
+                d.criteria ||
+                /^(phân tích|trình bày|viết bài)/iu.test(d.text)
+              ? "essay"
+              : "short");
+      if (type === "essay") {
+        warnings.push("Đã bỏ qua câu tự luận " + d.num);
+        return null;
       }
-      for (const flag of ["b", "u", "color", "highlight"]) {
-        const ids = c.flatMap((o, i) => (o.style.includes(flag) ? [i] : []));
-        if (ids.length === 1 && c.length > 1) {
-          const stat = styleStats.get(flag);
-          if (
-            stat?.conflicts ||
-            (flag === "b" && !evidence.length && (stat?.matches ?? 0) < 2)
-          )
-            issues.push("Xác nhận phương án có định dạng nổi bật");
-          evidence.push(ids.join(","));
-        } else if (ids.length && ids.length < c.length)
-          issues.push("Nhiều phương án có định dạng nổi bật");
-      }
-      if (new Set(evidence).size > 1) issues.push("Mâu thuẫn đáp án");
-      else if (evidence.length) {
-        question.correct = evidence[0].split(",").map(Number);
-        if (question.correct.length > 1) question.type = "multiple";
-      }
-    } else if (type === "short") {
-      question.accepted = d.keys[0]?.split(/\s+\|\s+/) ?? [];
-      if (new Set(d.keys).size > 1) {
-        question.accepted = [];
-        issues.push("Mâu thuẫn đáp án ngắn");
-      }
-    } else {
-      const rubric = d.criteria.split("\n").flatMap((r) => {
-        const m = /^(.+?)\s*[:\t–-]\s*(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)?$/iu.exec(
-          r,
-        );
-        return m
-          ? [{ name: m[1], maxScore: Number(m[2].replace(",", ".")) }]
-          : [];
-      });
-      question.essay = {
-        reference: [d.reference, ...d.keys, d.criteria]
-          .filter(Boolean)
-          .join("\n"),
-        instructions: "",
-        rubric,
-        strictness: "tiêu chuẩn",
-        limit: 5000,
-        ai: false,
+      if (
+        (symbol && symbol !== type) ||
+        (tf.length && type !== "boolean") ||
+        (!forced && !symbol && !c.length && !d.keys.length)
+      )
+        issues.push("Kiểm tra loại câu");
+      if (seen.has(d.text)) issues.push("Nội dung trùng");
+      seen.add(d.text);
+      const question: Question = {
+        text: d.text,
+        type,
+        options: c.map((o) => o.text),
+        correct: [],
+        points: d.points ?? (type === "short" ? 0.5 : 1),
+        explanation: d.explanation,
       };
-    }
-    const missing =
-      type === "boolean"
-        ? states.length !== 4 || states.includes(null)
-        : type === "short"
-          ? !question.accepted?.length
-          : type !== "essay" && !question.correct.length;
-    if (missing) issues.push("Thiếu đáp án");
-    if (question.correct.some((i) => i >= c.length)) {
-      question.correct = [];
-      issues.push("Nhãn đáp án vượt số phương án");
-    }
-    if (!question.points) issues.push("Thiếu điểm tối đa");
-    if (type === "boolean" && c.length !== 4) issues.push("Cần đủ bốn mệnh đề");
-    if (["single", "multiple"].includes(type) && c.length < 2)
-      issues.push("Thiếu phương án");
-    if (!question.text || c.some((o) => !o.text)) issues.push("Thiếu nội dung");
-    const raw = JSON.stringify(question);
-    if (raw.includes("$") && warnings.some((w) => w.includes("Công thức")))
-      issues.push("Đối chiếu công thức");
-    if (raw.includes("[[ảnh:") && warnings.some((w) => w.includes("MathType")))
-      issues.push("Đối chiếu ảnh MathType");
-    if (raw.includes("[Thiếu")) issues.push("Kiểm tra ảnh hoặc công thức");
-    return {
-      question,
-      states,
-      part: parts.indexOf(d.part),
-      num: d.num,
-      issues: [...new Set(issues)],
-      confidence: {
-        type: issues.some((i) => i.includes("loại")) ? "Thấp" : "Cao",
-        content: d.text ? "Cao" : "Thấp",
-        options: c.some((o) => !o.text) ? "Thấp" : "Cao",
-        answer: missing ? "Thấp" : issues.length ? "Trung bình" : "Cao",
-        points: d.points ? "Cao" : question.points ? "Trung bình" : "Thấp",
-        formula: raw.includes("[Thiếu công thức]")
-          ? "Thấp"
-          : raw.includes("$")
-            ? warnings.length
-              ? "Trung bình"
-              : "Cao"
-            : "—",
-        image: raw.includes("[Thiếu ảnh]")
-          ? "Thấp"
-          : raw.includes("[[ảnh:")
-            ? "Cao"
-            : "—",
-        solution: d.explanation ? "Cao" : "—",
-      },
-    };
-  });
+      const states: (boolean | null)[] = c.map(() => null);
+      if (type === "boolean") {
+        c.forEach((o, i) => {
+          const vals = new Set(tf.map((a) => a?.[i]).filter((v) => v != null));
+          if (inline[i]) {
+            vals.add(bool(inline[i]![1]));
+            question.options[i] = o.text.slice(0, inline[i]!.index).trim();
+          }
+          if (o.star) vals.add(true);
+          if (
+            o.style.length &&
+            o.style.some((k) => c.some((other) => !other.style.includes(k))) &&
+            !vals.size
+          )
+            issues.push("Xác nhận định dạng ý " + o.label);
+          if (vals.size === 1) states[i] = [...vals][0]!;
+          if (vals.size > 1) issues.push("Mâu thuẫn ý " + o.label);
+          if (states[i]) question.correct.push(i);
+        });
+        if (d.keys.some((k) => !truths(k)))
+          issues.push("Đáp án không khớp đúng/sai");
+      } else if (type === "single") {
+        const evidence: string[] = [];
+        const stars = c.flatMap((o, i) => (o.star ? [i] : []));
+        if (stars.length) evidence.push(stars.join(","));
+        for (const k of d.keys) {
+          if (!/^[A-L](?:[\s,;+]+[A-L])*\.?$/i.test(k)) {
+            issues.push("Kiểm tra đáp án");
+            continue;
+          }
+          evidence.push(
+            [...k.toUpperCase().matchAll(/[A-L]/g)]
+              .map((x) => x[0].charCodeAt(0) - 65)
+              .sort((a, b) => a - b)
+              .join(","),
+          );
+        }
+        for (const flag of ["b", "u", "color", "highlight"]) {
+          const ids = c.flatMap((o, i) => (o.style.includes(flag) ? [i] : []));
+          if (ids.length === 1 && c.length > 1) {
+            const stat = styleStats.get(flag);
+            if (
+              stat?.conflicts ||
+              (flag === "b" && !evidence.length && (stat?.matches ?? 0) < 2)
+            )
+              issues.push("Xác nhận phương án có định dạng nổi bật");
+            evidence.push(ids.join(","));
+          } else if (ids.length && ids.length < c.length)
+            issues.push("Nhiều phương án có định dạng nổi bật");
+        }
+        if (new Set(evidence).size > 1) issues.push("Mâu thuẫn đáp án");
+        else if (evidence.length) {
+          question.correct = evidence[0].split(",").map(Number);
+          if (question.correct.length > 1) question.type = "multiple";
+        }
+      } else if (type === "short") {
+        question.accepted = d.keys[0]?.split(/\s+\|\s+/) ?? [];
+        if (new Set(d.keys).size > 1) {
+          question.accepted = [];
+          issues.push("Mâu thuẫn đáp án ngắn");
+        }
+      }
+      const missing =
+        type === "boolean"
+          ? states.length !== 4 || states.includes(null)
+          : type === "short"
+            ? !question.accepted?.length
+            : !question.correct.length;
+      if (missing) issues.push("Thiếu đáp án");
+      if (question.correct.some((i) => i >= c.length)) {
+        question.correct = [];
+        issues.push("Nhãn đáp án vượt số phương án");
+      }
+      if (!question.points) issues.push("Thiếu điểm tối đa");
+      if (type === "boolean" && c.length !== 4)
+        issues.push("Cần đủ bốn mệnh đề");
+      if (["single", "multiple"].includes(type) && c.length < 2)
+        issues.push("Thiếu phương án");
+      if (!question.text || c.some((o) => !o.text))
+        issues.push("Thiếu nội dung");
+      const raw = JSON.stringify(question);
+      if (raw.includes("$") && warnings.some((w) => w.includes("Công thức")))
+        issues.push("Đối chiếu công thức");
+      if (
+        raw.includes("[[ảnh:") &&
+        warnings.some((w) => w.includes("MathType"))
+      )
+        issues.push("Đối chiếu ảnh MathType");
+      if (raw.includes("[Thiếu")) issues.push("Kiểm tra ảnh hoặc công thức");
+      return {
+        question,
+        states,
+        part: parts.indexOf(d.part),
+        num: d.num,
+        issues: [...new Set(issues)],
+        confidence: {
+          type: issues.some((i) => i.includes("loại")) ? "Thấp" : "Cao",
+          content: d.text ? "Cao" : "Thấp",
+          options: c.some((o) => !o.text) ? "Thấp" : "Cao",
+          answer: missing ? "Thấp" : issues.length ? "Trung bình" : "Cao",
+          points: d.points ? "Cao" : question.points ? "Trung bình" : "Thấp",
+          formula: raw.includes("[Thiếu công thức]")
+            ? "Thấp"
+            : raw.includes("$")
+              ? warnings.length
+                ? "Trung bình"
+                : "Cao"
+              : "—",
+          image: raw.includes("[Thiếu ảnh]")
+            ? "Thấp"
+            : raw.includes("[[ảnh:")
+              ? "Cao"
+              : "—",
+          solution: d.explanation ? "Cao" : "—",
+        },
+      };
+    })
+    .filter((item) => item !== null);
   progress("Đang kiểm tra dữ liệu");
   for (const p of parts) {
     const range = /từ câu (\d+) đến câu (\d+)/iu.exec(p.title),
@@ -587,9 +572,6 @@ export function recognize(
       );
   }
   const pre = intro.join("\n");
-  const duration = Number(
-    /(?:thời gian(?: làm bài)?|duration)\s*:?\s*(\d+)/iu.exec(pre)?.[1],
-  );
   return {
     items,
     parts,
@@ -603,7 +585,6 @@ export function recognize(
     title: intro.find(
       (t) => !/^(môn|lớp|khối|thời gian|hướng dẫn|mã đề)/iu.test(t),
     ),
-    duration: duration > 0 && duration <= 1440 ? duration : undefined,
     subject: /môn(?: thi)?\s*:\s*([^\n]+)/iu.exec(pre)?.[1],
     gradeLevel: /(?:khối|lớp)\s*:?\s*(\d+)/iu.exec(pre)?.[1],
     instructions: intro

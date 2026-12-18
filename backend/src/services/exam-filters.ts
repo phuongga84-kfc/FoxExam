@@ -57,10 +57,7 @@ const query = paging.extend({
     .optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  dateBy: z.enum(["createdAt", "startAt"]).default("createdAt"),
-  mode: z.enum(["test", "practice"]).optional(),
   access: z.enum(["class", "public"]).optional(),
-  state: z.enum(["ongoing", "upcoming", "ended"]).optional(),
 });
 
 export function studentExamFilter(input: unknown) {
@@ -97,26 +94,12 @@ export function studentExamFilter(input: unknown) {
   if (p.from || p.to) {
     const midnight = (s: string) => new Date(s + "T00:00:00+07:00");
     conditions.push({
-      [p.dateBy]: {
+      createdAt: {
         ...(p.from && { $gte: midnight(p.from) }),
         ...(p.to && { $lt: new Date(+midnight(p.to) + 86400000) }),
       },
     });
   }
-  if (p.mode)
-    conditions.push({
-      "settings.mode": p.mode === "practice" ? "practice" : { $ne: "practice" },
-    });
   if (p.access) conditions.push({ examType: p.access });
-  const now = new Date();
-  if (p.state === "ended") conditions.push({ endAt: { $lte: now } });
-  if (p.state === "ongoing" || p.state === "upcoming") {
-    conditions.push({ $or: [{ endAt: null }, { endAt: { $gt: now } }] });
-    conditions.push(
-      p.state === "upcoming"
-        ? { startAt: { $gt: now } }
-        : { $or: [{ startAt: null }, { startAt: { $lte: now } }] },
-    );
-  }
   return conditions.length ? { $and: conditions } : {};
 }

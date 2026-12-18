@@ -10,73 +10,14 @@ import {
 import { Bookmark, LogOut } from "lucide-react";
 import { RichText } from "../components/RichText";
 import { useEffect, useRef, useState } from "react";
-import {
-  practiceFeedback,
-  practiceInput,
-} from "../../../backend/src/services/grading";
-import { sha256 } from "@noble/hashes/sha2";
-import { bytesToHex } from "@noble/hashes/utils";
 import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
 import { api, cache, message, useData } from "../services/api";
 import { AnswerInput, complete } from "./AnswerInput";
-import { countsForReward, practiceActions } from "./practiceActions";
-import { Logo, State } from "./ui";
+import { practiceActions } from "./practiceActions";
+import { Logo } from "./ui";
 import { questionPosition } from "./sections";
-import type { Answer, Run, Result } from "../types";
-type Operation = {
-  id: string;
-  index: number;
-  action: "check" | "next" | "skip";
-  answer?: Answer;
-};
-type Progress = {
-  combo?: number;
-  best?: number;
-  revision: number;
-  cursor: number;
-  first?: Answer;
-  // The displayed retry can differ from the immutable answer used for scoring.
-  display?: { answer: Answer; checked: boolean };
-  finishing: boolean;
-  pending: Operation[];
-};
-
-function checkAnswer(run: Run, index: number, answer: Answer) {
-  const q = run.questions[index];
-  if (q?.grading) return practiceFeedback({ ...q, ...q.grading }, answer);
-  if (!q?.check) return null;
-  const digest = bytesToHex(sha256(practiceInput(run._id, index, answer)));
-  return {
-    correct: q.check.hashes.includes(digest),
-    key: [],
-    explanation: q.check.explanation,
-  };
-}
-
-function restore(key: string, run: Run, review: boolean): Progress {
-  try {
-    const saved: Progress = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (
-      saved &&
-      Array.isArray(saved.pending) &&
-      (saved.pending.length ||
-        saved.finishing ||
-        saved.revision >= run.revision)
-    )
-      return saved;
-  } catch {}
-  return {
-    revision: run.revision,
-    cursor: review ? (run.reviewIndex ?? 0) : run.practiceIndex,
-    first:
-      !review && run.checked.includes(run.practiceIndex)
-        ? run.answers[run.practiceIndex]
-        : undefined,
-    finishing: false,
-    pending: [],
-  };
-}
+import type { Answer, Run } from "../types";
 export function PracticeRoom({ run }: { run: Run }) {
   const nav = useNavigate(),
     path = "/attempts/" + run._id,
@@ -85,237 +26,139 @@ export function PracticeRoom({ run }: { run: Run }) {
     run.status === "submitted" &&
     new URLSearchParams(location.search).has("review") &&
     !!run.retryWrong;
-  const history = useData<Result>(
-    path + "/result",
-    review && !run.reviewIndices,
-  );
   const indices = review
-    ? (run.reviewIndices ?? history.data?.reviewIndices ?? [])
+    ? (run.reviewIndices ?? [])
     : run.questions.map((_, i) => i);
   const key = "fox-practice-" + run._id + (review ? "-review" : "");
-  const [initial] = useState(() => restore(key, run, review));
-  const progress = useRef(initial),
-    syncing = useRef<Promise<void> | null>(null),
-    mounted = useRef(false);
-  const [cursor, setCursor] = useState(initial.cursor),
+  const revision = useRef(run.revision),
+    sending = useRef(false);
+  const [cursor, setCursor] = useState(
+      review ? (run.reviewIndex ?? 0) : run.practiceIndex,
+    ),
     index = indices[cursor],
     q = run.questions[index];
-  const [answer, setAnswer] = useState<Answer>(
-    initial.display?.answer ??
-      initial.first ??
-      (review ? [] : (run.answers[index] ?? [])),
-  );
-  const [busy, wait] = useState(initial.finishing),
+  const draftKey = key + ":" + run.revision;
+  const [answer, setAnswer] = useState<Answer>(() => {
+    if (!review && run.feedback) return run.answers[index];
+    try {
+      return (
+        JSON.parse(sessionStorage.getItem(draftKey) ?? "null") ??
+        (q?.type === "short" ? "" : [])
+      );
+    } catch {
+      return q?.type === "short" ? "" : [];
+    }
+  });
+  const [busy, wait] = useState(false),
     [error, report] = useState("");
-  const [feedback, show] = useState<NonNullable<Run["feedback"]> | null>(() =>
-    (initial.display?.checked ?? initial.first !== undefined)
-      ? (checkAnswer(run, index, answer) ?? run.feedback ?? null)
-      : null,
+  const [feedback, show] = useState<Run["feedback"] | null>(
+    review ? null : run.feedback,
   );
   const profile = useData<Level>("/smart/level", !!run.student);
   const [reward, give] = useState<
     (Level & { earned: number; up: boolean; goal: boolean }) | undefined
   >();
   const [score, setScore] = useState({
-    combo: initial.combo ?? run.combo ?? 0,
-    best: initial.best ?? run.best ?? 0,
+    combo: run.combo ?? 0,
+    best: run.best ?? 0,
   });
   const stars = useData<number[]>("/smart/stars/" + run._id, !!run.canSave);
   const [changed, mark] = useState<number[]>();
   const saved = changed ?? stars.data ?? [];
   const [time, tick] = useState(Date.now());
-  const remaining = Math.max(
+  const elapsed = Math.max(
     0,
-    Math.ceil((Date.parse(run.deadline) - time) / 1000),
+    Math.floor((time - Date.parse(run.startedAt)) / 1000),
   );
   useEffect(() => {
     if (review) return;
     if (run.status === "submitted") {
-      sessionStorage.removeItem(key);
       nav(result, { replace: true });
       return;
     }
     const t = setInterval(() => tick(Date.now()), 500);
     return () => clearInterval(t);
   }, [review, run.status, nav, result]);
-  useEffect(() => {
-    if (review || remaining || run.status === "submitted") return;
-    let active = true;
-    const finish = () =>
-      api
-        .post(path + "/submit")
-        .then(() => {
-          if (active) {
-            sessionStorage.removeItem(key);
-            cache.removeQueries({ queryKey: [path], exact: true });
-            nav(result, { replace: true });
-          }
-        })
-        .catch((e) => report(message(e)));
-    void finish();
-    const t = setInterval(finish, 5000);
-    return () => {
-      active = false;
-      clearInterval(t);
-    };
-  }, [review, remaining === 0, path, result, nav, run.status]);
-  function save() {
-    const encoded = JSON.stringify(progress.current);
-    try {
-      sessionStorage.setItem(key, encoded);
-    } catch {
-      sessionStorage.removeItem("fox-practice-paper-" + run._id);
-      try {
-        sessionStorage.setItem(key, encoded);
-      } catch {
-        report(
-          "Bộ nhớ trình duyệt đã đầy. Hãy giữ tab mở cho đến khi đồng bộ xong.",
-        );
-      }
-    }
-  }
-  function drain() {
-    if (!navigator.onLine && progress.current.pending.length) {
-      report("Đang chờ kết nối để đồng bộ tiến độ.");
-      return Promise.resolve();
-    }
-    if (!syncing.current) {
-      syncing.current = flush().finally(() => {
-        syncing.current = null;
-      });
-    }
-    return syncing.current;
-  }
-  async function flush() {
-    if (!mounted.current) return;
-    const state = progress.current;
-    if (!state.pending.length && !state.finishing) return;
-    try {
-      while (mounted.current && state.pending.length) {
-        const { id, ...action } = state.pending[0];
-        const { data } = await api.post(path + "/practice", {
-          ...action,
-          sync: { id, revision: state.revision, review },
-        });
-        if (!mounted.current) return;
-        state.revision = data.revision;
-        state.pending.shift();
-        save();
-        if (run.student && data.reward) {
-          cache.setQueryData(["/smart/level"], data.reward);
-          // A slow response can arrive several questions after the check.
-          if (!state.finishing && action.index === state.cursor) {
-            give(data.reward);
-            if (data.reward.up) play("up");
-            else if (data.reward.goal) play("goal");
-          }
-        }
-      }
-      if (!mounted.current) return;
-      report("");
-      if (state.finishing) {
-        sessionStorage.removeItem(key);
-        cache.removeQueries({ queryKey: [path], exact: true });
-        cache.removeQueries({ queryKey: [path + "/result"], exact: true });
-        nav(result, { replace: true });
-      }
-    } catch (e) {
-      if (!mounted.current) return;
-      if (axios.isAxiosError(e) && e.response?.status === 409) {
-        // The server checks the operation ID before reporting a revision conflict.
-        sessionStorage.removeItem(key);
-        location.reload();
-      } else report("Đang chờ đồng bộ tiến độ. " + message(e));
-    }
-  }
-  useEffect(() => {
-    mounted.current = true;
-    void drain();
-    const retry = () => void drain();
-    const timer = setInterval(retry, 3000);
-    window.addEventListener("online", retry);
-    window.addEventListener("offline", retry);
-    return () => {
-      mounted.current = false;
-      clearInterval(timer);
-      window.removeEventListener("online", retry);
-      window.removeEventListener("offline", retry);
-    };
-  }, [key]);
   const drawer = useRef<HTMLDialogElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   function edit(value: Answer) {
-    progress.current.display = { answer: value, checked: false };
     setAnswer(value);
     show(null);
-    save();
-  }
-  function react(ok: boolean, first: boolean) {
-    const state = progress.current;
-    const n = first && ok ? score.combo + 1 : 0;
-    if (first) {
-      state.combo = n;
-      state.best = Math.max(score.best, n);
-      setScore({ combo: n, best: state.best });
-      give(undefined);
-    }
-    play(!ok ? "no" : milestones[n] ? String(n) : "yes");
-  }
-  function act(action: Operation["action"]) {
-    if (
-      busy ||
-      progress.current.finishing ||
-      cursor !== progress.current.cursor ||
-      (!review && Date.now() >= Date.parse(run.deadline))
-    )
-      return;
-    const state = progress.current;
-    if (action !== "check") {
-      give(undefined);
-      if (action === "skip" && !feedback) {
-        state.combo = 0;
-        setScore((s) => ({ ...s, combo: 0 }));
-      }
-      if (cursor + 1 === indices.length) play("finish");
-    }
-    if (action === "check") {
-      const f = checkAnswer(run, index, answer);
-      if (!f) {
-        report("Hãy tải lại trang để cập nhật dữ liệu luyện tập.");
-        return;
-      }
-      const first = countsForReward(review, state.first !== undefined);
-      react(f.correct, first);
-      show(f);
-      state.display = { answer, checked: true };
-      if (!first) {
-        save();
-        return;
-      }
-      state.first = answer;
-    } else if (cursor + 1 === indices.length) {
-      state.finishing = true;
-      wait(true);
-    } else {
-      state.cursor = cursor + 1;
-      state.first = undefined;
-      state.display = undefined;
-      setCursor(state.cursor);
-      setAnswer(
-        run.questions[indices[state.cursor]].type === "short" ? "" : [],
+    give(undefined);
+    try {
+      sessionStorage.setItem(
+        key + ":" + revision.current,
+        JSON.stringify(value),
       );
-      show(null);
+    } catch {
+      /* Draft storage may be disabled. */
     }
-    state.pending.push({
-      id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-        byte.toString(16).padStart(2, "0"),
-      ).join(""),
-      index,
-      action,
-      ...(action === "check" ? { answer } : {}),
-    });
-    save();
-    void drain();
+  }
+  async function act(action: "check" | "skip" | "next") {
+    if (sending.current || !q) return;
+    sending.current = true;
+    wait(true);
+    report("");
+    const before = revision.current;
+    try {
+      const { data } = await api.post(path + "/practice", {
+        index,
+        action,
+        answer: action === "check" ? answer : undefined,
+        sync: {
+          revision: before,
+          review,
+          id: crypto.randomUUID().replaceAll("-", ""),
+        },
+      });
+      revision.current = data.revision;
+      try {
+        sessionStorage.removeItem(key + ":" + before);
+      } catch {}
+      void cache.invalidateQueries({
+        predicate: (x) =>
+          /^\/(smart\/profile|statistics|attempts\/history)/.test(
+            String(x.queryKey[0]),
+          ),
+        refetchType: "none",
+      });
+      if (action === "check") {
+        show(data);
+        if (data.first) setScore({ combo: data.combo, best: data.best });
+        give(data.reward);
+        if (data.reward) cache.setQueryData(["/smart/level"], data.reward);
+        play(
+          !data.correct
+            ? "no"
+            : data.reward?.up
+              ? "up"
+              : data.reward?.goal
+                ? "goal"
+                : data.first && milestones[data.combo]
+                  ? String(data.combo)
+                  : "yes",
+        );
+      } else if (cursor + 1 === indices.length) {
+        play("finish");
+        cache.removeQueries({ queryKey: [path + "/result"] });
+        nav(result, { replace: true });
+      } else {
+        if (!feedback) setScore((s) => ({ ...s, combo: 0 }));
+        setCursor(cursor + 1);
+        show(null);
+        give(undefined);
+        setAnswer(
+          run.questions[indices[cursor + 1]].type === "short" ? "" : [],
+        );
+      }
+    } catch (e) {
+      if (axios.isAxiosError(e) && e.response?.status === 409)
+        location.reload();
+      else report("Chưa đồng bộ. " + message(e) + " Hãy thử lại.");
+    } finally {
+      sending.current = false;
+      wait(false);
+    }
   }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -329,8 +172,7 @@ export function PracticeRoom({ run }: { run: Run }) {
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        event.shiftKey ||
-        (!review && !remaining)
+        event.shiftKey
       )
         return;
       const target = event.target;
@@ -368,13 +210,8 @@ export function PracticeRoom({ run }: { run: Run }) {
     return () => window.removeEventListener("keydown", shortcut);
   });
   useEffect(() => {
-    if (!review && remaining === 30) play("warning");
-  }, [remaining, review]);
-  useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [cursor]);
-  if (review && !run.reviewIndices && !history.data)
-    return <State loading={history.isLoading} error={history.error} />;
   if (!q) return <Link to={result}>Xem kết quả</Link>;
   const personal = reward ?? profile.data;
   const actions = practiceActions(feedback?.correct);
@@ -393,16 +230,12 @@ export function PracticeRoom({ run }: { run: Run }) {
           <Logo />
           <strong>{run.title}</strong>
           {!review && (
-            <time className="exam-clock" data-urgent={remaining < 300}>
-              {Math.floor(remaining / 60)}:
-              {String(remaining % 60).padStart(2, "0")}
+            <time className="exam-clock" aria-label="Thời gian luyện tập">
+              {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
             </time>
           )}
           <AudioControls />
-          <Link
-            aria-label="Thoát luyện tập"
-            to={run.student ? "/app/smart" : "/"}
-          >
+          <Link aria-label="Thoát luyện tập" to={run.student ? "/app" : "/"}>
             <LogOut size={20} />
           </Link>
         </div>
@@ -485,9 +318,6 @@ export function PracticeRoom({ run }: { run: Run }) {
                   onClick={async () => {
                     try {
                       const star = !saved.includes(index);
-                      if (progress.current.pending.length) await drain();
-                      if (!mounted.current || progress.current.pending.length)
-                        return;
                       await api.post("/smart/memory", {
                         attempt: run._id,
                         index,

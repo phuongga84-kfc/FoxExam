@@ -1,9 +1,9 @@
-import foxLogo from '../assets/fox-logo.png';
+import foxLogo from "../assets/fox-logo.png";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Layers, ChevronLeft, ChevronRight } from "lucide-react";
 import { message, notice } from "../services/api";
-export function Logo({reload=false}:{reload?:boolean}={}) {
+export function Logo({ reload = false }: { reload?: boolean } = {}) {
   return (
     <Link reloadDocument={reload} to="/" className="brand">
       <img src={foxLogo} width="35" height="35" alt="" />
@@ -74,9 +74,9 @@ export const labels: Record<string, string> = {
   published: "Đã xuất bản",
   ongoing: "Đang diễn ra",
   ended: "Đã kết thúc",
-  trashed:"Trong thùng rác",
+  trashed: "Trong thùng rác",
   archived: "Đã lưu trữ",
-  submitted: "Đã nộp",
+  submitted: "Đã hoàn thành",
   teacher: "Giáo viên",
   student: "Học sinh",
 };

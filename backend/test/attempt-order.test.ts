@@ -92,17 +92,10 @@ function fixture(settings: Record<string, unknown> = {}) {
     instructions: "",
     classIds: [],
     examType: "public",
-    duration: 30,
-    startAt: null,
-    endAt: null,
     maxScore: 10,
     passScore: 5,
     settings: {
       allowGuest: true,
-      showScore: true,
-      showCorrect: false,
-      showExplanation: false,
-      allowReview: true,
       ...settings,
     },
     sections: [
@@ -186,14 +179,29 @@ async function publish(
   return (await teacher.get(examPath(exam)).expect(200)).body;
 }
 const start = (exam: Exam, client = students[0]) =>
-  client.post(examPath(exam) + "/start").send({ consent, guestName: "Khách thử" });
+  client
+    .post(examPath(exam) + "/start")
+    .send({ consent, guestName: "Khách thử" });
 async function begin(exam: Exam, client = students[0]): Promise<string> {
   return (await start(exam, client).expect(200)).body._id;
 }
 const view = async (id: string, client = students[0]) =>
   (await client.get(runPath(id)).expect(200)).body;
-const submit = async (id: string, client = students[0]) =>
-  (await client.post(runPath(id) + "/submit").expect(200)).body;
+async function submit(id: string, client = students[0], answers: any[] = []) {
+  const run = await view(id, client);
+  for (let index = run.practiceIndex; index < run.questions.length; index++) {
+    const answer = answers[index];
+    if (answer?.length)
+      await client
+        .post(runPath(id) + "/practice")
+        .send({ index, action: "check", answer })
+        .expect(200);
+    await client
+      .post(runPath(id) + "/practice")
+      .send({ index, action: answer?.length ? "next" : "skip" })
+      .expect(200);
+  }
+}
 const ids = (items: Item[]) => items.map((q) => q.questionId);
 const rawOrder = (q: Item) => ({
   questionId: q.questionId,
@@ -248,7 +256,6 @@ async function report(exam: Exam, rows: Row[]) {
 
 test("TC01,05–08,14–15: 100 independent attempts with stable IDs, new orders, full scores, immutable source and history", async () => {
   const exam = await publish();
-  assert.equal(exam.settings.attemptLimit, 0);
   assert.equal(exam.settings.shuffleQuestions, true);
   assert.equal(exam.settings.shuffleAnswers, true);
   const source = exam.questions;
@@ -299,16 +306,11 @@ test("TC01,05–08,14–15: 100 independent attempts with stable IDs, new orders
         ? correct.map((v, j) => 2 * j + Number(v))
         : correct.flatMap((v, j) => (v ? [j] : []));
     });
-    await students[0]
-      .patch(runPath(id) + "/answers")
-      .send({ revision: run.revision, answers, flags: [] })
-      .expect(200);
-    await submit(id);
+    await submit(id, students[0], answers);
     const result = (await students[0].get(runPath(id) + "/result").expect(200))
       .body;
     assert.equal(result.score, 10);
     assert.equal(result.canStart, true);
-    assert.equal(result.attemptsUsed, i + 1);
     assert.equal(result.correctCount, source.length);
     if (!i) firstResult = result;
     if (i < 10)
@@ -333,7 +335,7 @@ test("TC01,05–08,14–15: 100 independent attempts with stable IDs, new orders
   assert.deepEqual(
     (await students[0].get(runPath(rows[0].attemptId) + "/result").expect(200))
       .body,
-    { ...firstResult, attemptsUsed: 100 },
+    firstResult,
   );
   const after = (await teacher.get(examPath(exam)).expect(200)).body;
   for (const field of ["questions", "sections", "settings"] as const)
@@ -341,87 +343,42 @@ test("TC01,05–08,14–15: 100 independent attempts with stable IDs, new orders
   if (process.env.FOX_ATTEMPT_REPORT === "1") await report(exam, rows);
 });
 
-for (const [tc, attemptLimit] of [
-  ["TC02", 1],
-  ["TC03", 5],
-  ["Limit 10", 10],
-] as const) {
-  test(
-    tc + ": accept " + attemptLimit + " completed attempts and block the next",
-    async () => {
-      const exam = await publish({ attemptLimit });
-      const attempts = new Set<string>();
-      for (let i = 0; i < attemptLimit; i++) {
-        const id = await begin(exam);
-        attempts.add(id);
-        if (i === 0) assert.equal(await begin(exam), id);
-        await submit(id);
-      }
-      assert.equal(attempts.size, attemptLimit);
-      await start(exam).expect(409);
-      assert.equal(
-        (await students[0].get(examPath(exam)).expect(200)).body.canStart,
-        false,
-      );
-      const other = await begin(exam, students[1]);
-      assert.ok(!attempts.has(other));
-    },
-  );
-}
-
-test("TC04: reject invalid limits and permit values above the old maximum", async () => {
-  const { Exam } = await import("../src/models/index.js");
-  for (const attemptLimit of [
-    -1,
-    1.2,
-    "1",
-    "",
-    null,
-    false,
-    {},
-    [],
-    Number.MAX_SAFE_INTEGER + 1,
-  ]) {
-    const result = await teacher
-      .post("/api/exams")
-      .send(fixture({ attemptLimit }))
-      .expect(400);
-    assert.match(result.body.message, /attemptLimit/);
-    const doc = new Exam({ ...fixture({ attemptLimit }), teacherId: "test" });
-    assert.ok(doc.validateSync()?.errors["settings.attemptLimit"]);
-  }
-  const exam = await publish({ attemptLimit: 101 });
-  assert.equal(exam.settings.attemptLimit, 101);
+test("Reject retired configuration and manual questions", async () => {
+  for (const settings of [
+    { attemptLimit: 1 },
+    { mode: "test" },
+    { showScore: false },
+  ])
+    await teacher.post("/api/exams").send(fixture(settings)).expect(400);
+  const data = fixture();
   await teacher
-    .patch(examPath(exam))
-    .send(fixture({ attemptLimit: -1 }))
+    .post("/api/exams")
+    .send({ ...data, questions: [{ ...data.questions[0], type: "essay" }] })
     .expect(400);
-  assert.equal(
-    (await teacher.get(examPath(exam)).expect(200)).body.settings.attemptLimit,
-    101,
-  );
 });
-
-test("TC09: resume the same order, choices and flags and reject stale writes", async () => {
+test("TC09: resume the same order, choices and cursor and reject stale writes", async () => {
   const exam = await publish();
   const id = await begin(exam),
     initial = await view(id);
-  const answers = initial.answers;
-  answers[0] = [1];
-  const update = { revision: initial.revision, answers, flags: [0, 1] };
+  const update = {
+    action: "skip",
+    index: 0,
+    sync: { id: "a".repeat(32), revision: 0, review: false },
+  };
+  for (let k = 0; k < 2; k++)
+    await students[0]
+      .post(runPath(id) + "/practice")
+      .send(update)
+      .expect(200);
   await students[0]
-    .patch(runPath(id) + "/answers")
-    .send(update)
-    .expect(200);
-  await students[0]
-    .patch(runPath(id) + "/answers")
-    .send({ ...update, flags: [] })
+    .post(runPath(id) + "/practice")
+    .send({ ...update, sync: { ...update.sync, id: "b".repeat(32) } })
     .expect(409);
   assert.equal(await begin(exam), id);
   const restored = await view(id);
   assert.deepEqual(restored.questions, initial.questions);
-  assert.deepEqual(restored.answers, answers);
-  assert.deepEqual(restored.flags, update.flags);
+  assert.equal(restored.practiceIndex, 1);
+  assert.equal(restored.revision, 1);
 });
 for (const [shuffleQuestions, shuffleAnswers] of [
   [false, true],
@@ -435,7 +392,6 @@ for (const [shuffleQuestions, shuffleAnswers] of [
       shuffleAnswers,
     async () => {
       const exam = await publish({
-        attemptLimit: 0,
         shuffleQuestions,
         shuffleAnswers,
       });
@@ -463,8 +419,8 @@ for (const [shuffleQuestions, shuffleAnswers] of [
   );
 }
 
-test("TC13,16: five simultaneous students, racing starts, competing saves and repeated submissions", async () => {
-  const exam = await publish({ attemptLimit: 1 });
+test("TC13,16: five simultaneous students, racing starts, competing saves and completion", async () => {
+  const exam = await publish();
   const ids = await Promise.all(
     students.map(async (client, i) => {
       const starts = await Promise.all(
@@ -475,22 +431,23 @@ test("TC13,16: five simultaneous students, racing starts, competing saves and re
         run = await view(id, client);
       const updates = await Promise.all(
         [0, 1].map((offset) =>
-          client.patch(runPath(id) + "/answers").send({
-            answers: run.answers,
-            flags: [i + offset],
-            revision: run.revision,
-          }),
+          client
+            .post(runPath(id) + "/practice")
+            .send({
+              action: "skip",
+              index: 0,
+              sync: {
+                id: String(offset).repeat(32),
+                revision: run.revision,
+                review: false,
+              },
+            }),
         ),
       );
       assert.deepEqual(updates.map((r) => r.status).sort(), [200, 409]);
-      const flags = (await view(id, client)).flags;
-      assert.deepEqual(flags, [i + updates.findIndex((r) => r.status === 200)]);
-      const results = await Promise.all(
-        Array.from({ length: 4 }, () => submit(id, client)),
-      );
-      for (const r of results)
-        assert.deepEqual(r, { _id: id, status: "submitted" });
-      await start(exam, client).expect(409);
+      assert.equal((await view(id, client)).practiceIndex, 1);
+      await submit(id, client);
+      assert.equal((await view(id, client)).status, "submitted");
       const history = (
         await client
           .get("/api/attempts/history")
@@ -508,7 +465,7 @@ test("TC13,16: five simultaneous students, racing starts, competing saves and re
 });
 
 test("TC17: guest sessions remain separate and student tools are restricted", async () => {
-  const exam = await publish({ attemptLimit: 1 });
+  const exam = await publish();
   const a = request.agent(app),
     b = request.agent(app);
   const id = await begin(exam, a),
@@ -516,72 +473,41 @@ test("TC17: guest sessions remain separate and student tools are restricted", as
   assert.notEqual(another, id);
   await b.get(runPath(id)).expect(404);
   await b
-    .patch(runPath(id) + "/answers")
-    .send({})
+    .post(runPath(id) + "/practice")
+    .send({ action: "skip", index: 0 })
     .expect(404);
-  await b.post(runPath(id) + "/submit").expect(404);
   await students[0].get(runPath(id)).expect(404);
   await a.get("/api/attempts/history").expect(401);
   await a.get("/api/bookmarks").expect(401);
   await a.get("/api/statistics/student/topics").expect(401);
   await submit(id, a);
   await b.get(runPath(id) + "/result").expect(404);
-  await start(exam, a).expect(409);
+  assert.notEqual(await begin(exam, a), id);
   await start(await publish({ allowGuest: false }), a).expect(403);
 });
 
-test("TC18: no test keys, checks or explanations before submission, including essay references", async () => {
-  const data = fixture({ showCorrect: true, showExplanation: true });
-  const withEssay = {
-    ...data,
-    sections: [...data.sections, { title: "Tự luận", count: 1 }],
-    questions: [
-      ...data.questions,
-      {
-        points: 1,
-        text: "Giải thích",
-        type: "essay",
-        options: [],
-        correct: [],
-        explanation: "EXPLANATION_PRIVATE",
-        essay: {
-          instructions: "Trình bày",
-          limit: 1000,
-          reference: "REFERENCE_PRIVATE",
-          rubric: [],
-          ai: false,
-          strictness: "tiêu chuẩn",
-          allowImage: true,
-        },
-      },
-    ],
-  };
-  const exam = await publish({}, withEssay);
+test("TC18: no keys, hashes or explanations before checking", async () => {
+  const exam = await publish();
   for (const client of [students[0], request.agent(app)]) {
     const detail = (await client.get(examPath(exam)).expect(200)).body;
     assert.equal(detail.questions, undefined);
     const id = await begin(exam, client),
       run = await view(id, client);
-    assert.equal(run.questions.length, 8);
-    assert.equal(run.questions.at(-1).allowImage, client === students[0]);
+    assert.equal(run.questions.length, exam.questions.length);
     assert.doesNotMatch(
       JSON.stringify(run),
-      /"(correct|correctIds|correctOptionIds|accepted|grading|check|hashes|key|explanation|reference|rubric)"|EXPLANATION_PRIVATE|REFERENCE_PRIVATE/,
+      /"(correct|correctIds|correctOptionIds|accepted|grading|check|hashes|key|explanation)"|EXPLANATION_PRIVATE|REFERENCE_PRIVATE/,
     );
     await client.get(runPath(id) + "/result").expect(409);
     await client
       .post(runPath(id) + "/practice")
-      .send({ action: "check", index: 0, answer: [0] })
-      .expect(403);
+      .send({ action: "next", index: 0 })
+      .expect(409);
   }
 });
 
 test("Practice: feedback and explanations for both roles, only students earn rewards", async () => {
-  const exam = await publish({
-    mode: "practice",
-    showCorrect: true,
-    showExplanation: true,
-  });
+  const exam = await publish({});
   for (const client of [students[1], request.agent(app)]) {
     const id = await begin(exam, client),
       run = await view(id, client);
@@ -612,12 +538,11 @@ test("Practice: feedback and explanations for both roles, only students earn rew
 test("Legacy exams without IDs remain unmodified; duplicate option text is scored by identity", async () => {
   const { Exam } = await import("../src/models/index.js");
   const source = await publish({
-    attemptLimit: 2,
     shuffleQuestions: false,
     shuffleAnswers: false,
   });
   const data = fixture({
-    attemptLimit: 2,
+    mode: "practice",
     shuffleQuestions: false,
     shuffleAnswers: false,
   });
@@ -645,11 +570,7 @@ test("Legacy exams without IDs remain unmodified; duplicate option text is score
     assert.equal(new Set(q.optionIds).size, 2);
     if (prior) assert.deepEqual(q, prior);
     prior = q;
-    await students[0]
-      .patch(runPath(id) + "/answers")
-      .send({ answers: [[position]], flags: [], revision: 0 })
-      .expect(200);
-    await submit(id);
+    await submit(id, students[0], [[position]]);
     assert.equal(
       (await students[0].get(runPath(id) + "/result").expect(200)).body.score,
       position * 10,
@@ -718,7 +639,7 @@ for (const size of [5, 10, 20]) {
             .set("Authorization", "Bearer " + login.body.accessToken),
         );
       }
-      const exam = await publish({ attemptLimit: 0 });
+      const exam = await publish();
       const metrics: Record<string, number[]> = {};
       async function timed<T>(label: string, work: () => Promise<T>) {
         const start = performance.now();
@@ -749,19 +670,11 @@ for (const size of [5, 10, 20]) {
               ? correct.map((v, j) => 2 * j + Number(v))
               : correct.flatMap((v, j) => (v ? [j] : []));
           });
-          await timed(
-            "save",
-            async () =>
-              await client
-                .patch(runPath(id) + "/answers")
-                .send({ answers, flags: [index % 7], revision: run.revision })
-                .expect(200),
-          );
+          await timed("practice", () => submit(id, client, answers));
           const saved = await view(id, client);
           assert.deepEqual(saved.answers, answers);
           assert.deepEqual(saved.questions, items);
           await students[(index + 1) % size].get(runPath(id)).expect(404);
-          await timed("submit", () => submit(id, client));
           const result = (await client.get(runPath(id) + "/result").expect(200))
             .body;
           assert.equal(
@@ -788,7 +701,7 @@ for (const size of [5, 10, 20]) {
 
 // Keep this last, since the in-memory limiter is shared across this test file.
 test("Unlimited attempts still respect the start rate limit", async () => {
-  const exam = await publish({ attemptLimit: 0 });
+  const exam = await publish();
   const id = await begin(exam);
   for (let i = 0; i < 180; i++) {
     const response = await start(exam);

@@ -34,12 +34,6 @@ const Analytics = lazy(() =>
 const Notebook = lazy(() =>
   import("./pages/Learning").then((m) => ({ default: m.Notebook })),
 );
-const Essays = lazy(() =>
-  import("./pages/Essays").then((m) => ({ default: m.Essays })),
-);
-const EssayDetail = lazy(() =>
-  import("./pages/Essays").then((m) => ({ default: m.EssayDetail })),
-);
 const Dashboard = lazy(() =>
   import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })),
 );
@@ -85,7 +79,19 @@ function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
 }
-const Smart = lazy(() => import("./pages/Smart"));
+const StudentDashboard = lazy(() => import("./pages/Smart"));
+function LegacySmart() {
+  return (
+    <Navigate replace to={{ pathname: "/app", search: location.search }} />
+  );
+}
+function Overview() {
+  return session((s) => s.user?.role) === "student" ? (
+    <StudentDashboard />
+  ) : (
+    <Dashboard />
+  );
+}
 function StudentGuard() {
   return session((s) => s.user?.role) === "student" ? (
     <Outlet />
@@ -108,7 +114,7 @@ const router = createBrowserRouter(
         <Route path="/join/:code?" element={<Join />} />
         <Route path="/result/:id" element={<ResultPage />} />
         <Route path="/app" element={<Shell />}>
-          <Route index element={<Dashboard />} />
+          <Route index element={<Overview />} />
           <Route path="classes" element={<Classes />} />
           <Route path="classes/:id" element={<ClassDetail />} />
           <Route path="exam" element={<Navigate to="/app/exams" replace />} />
@@ -116,15 +122,13 @@ const router = createBrowserRouter(
           <Route path="exams/:id" element={<ExamDetail />} />
           <Route path="results" element={<Results />} />
           <Route element={<StudentGuard />}>
-            <Route path="smart" element={<Smart />} />
+            <Route path="smart" element={<LegacySmart />} />
             <Route path="history" element={<History />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="bookmarks" element={<Notebook />} />
           </Route>
           <Route path="account" element={<Account />} />
           <Route element={<Guard />}>
-            <Route path="essays" element={<Essays />} />
-            <Route path="essays/:id" element={<EssayDetail />} />
             <Route path="exams/new" element={<Editor />} />
             <Route path="exams/:id/edit" element={<Editor />} />
             <Route path="statistics" element={<Dashboard stats />} />

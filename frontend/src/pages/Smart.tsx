@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Flame, Star, Target, Trophy, Zap } from "lucide-react";
 import {
   api,
+  cache,
   get,
   session,
   task,
@@ -11,12 +12,7 @@ import {
   toast,
   useData,
 } from "../services/api";
-import {
-  AudioControls,
-  Foxy,
-  LevelBar,
-  play,
-} from "../components/SmartKit";
+import { AudioControls, Foxy, LevelBar, play } from "../components/SmartKit";
 import {
   type Profile,
   type Card,
@@ -35,7 +31,7 @@ import "../exam-room.css";
 import "../smart.css";
 
 const tabs = [
-  "Hôm nay",
+  "Tổng quan",
   "Sổ tay",
   "Thẻ nhớ",
   "Thử thách",
@@ -78,16 +74,16 @@ type Game = {
     earned: number;
   };
 };
-export default function Smart() {
+export default function StudentDashboard() {
   const [params, set] = useSearchParams(),
-    tab = Number(params.get("tab")) || 0,
+    tab = tabs[Number(params.get("tab"))] ? Number(params.get("tab")) : 0,
     game = params.get("session");
   const [page, paginate] = useState(0),
     [busy, wait] = useState(false);
   const profile = useQuery({
     queryKey: ["/smart/profile", page],
     queryFn: () => get<Profile>("/smart/profile?page=" + page),
-    refetchOnMount: "always",
+    enabled: !game,
   });
   const d = profile.data;
   const goto = (n: number) => set({ tab: String(n) });
@@ -114,23 +110,25 @@ export default function Smart() {
         id={game}
         exit={() => {
           goto(3);
-          void profile.refetch();
+          void cache.invalidateQueries({ queryKey: ["/smart/profile"] });
         }}
       />
     );
   if (!d)
     return profile.isLoading ? (
-      <div className="sl-loading">
+      <div className="sl-loading" role="status">
+        <State loading />
         <Foxy pose={11} />
         Đang tải góc học tập…
       </div>
     ) : (
-      <State loading={false} error={profile.error} />
+      <State loading={false} error={profile.error} retry={profile.refetch} />
     );
   return (
     <div className="smart">
       <div className="sl-row">
-        <h1>Smart Learning</h1>
+        <h1>Tổng quan học tập</h1>
+        <Link to="/app/classes">Tham gia lớp</Link>
         <AudioControls />
       </div>
       <nav aria-label="Không gian luyện tập">
@@ -165,7 +163,7 @@ function Home({
 }: Props & { goto: (n: number) => void; resume: (id: string) => void }) {
   const user = session((s) => s.user)!,
     today = d.dates[d.today] ?? 0,
-    next = d.recent.find((r) => !r.done),
+    next = d.active[0],
     wrong = d.library.filter(due).length;
   const weak = d.stats.filter((s) => s.topic && s.n >= 5 && s.hits / s.n < 0.6);
   const badge = d.rows
@@ -180,6 +178,18 @@ function Home({
             <i className="sl-avatar">{user.fullName[0]}</i> FOXEXAM · LUYỆN TẬP
           </small>
           <h2>Chào {user.fullName}!</h2>
+          {next && (
+            <>
+              <p>
+                {next.title} · {next.progress}/{next.size} câu
+              </p>
+              <progress
+                aria-label="Tiến độ hiện tại"
+                value={next.progress}
+                max={next.size}
+              />
+            </>
+          )}
           <LevelBar data={d} />
           <div className="sl-row">
             {next ? (
@@ -199,13 +209,23 @@ function Home({
               </button>
             ) : (
               <Link className="primary" to="/app/exams">
-                Chọn đề luyện tập
+                Chọn bộ câu hỏi
               </Link>
             )}
           </div>
         </div>
         <Foxy pose={today ? 1 : 0} size={165} />
       </section>
+      {d.active.length > 1 && (
+        <section className="wide">
+          <h3>Tiếp tục học tập</h3>
+          {d.active.slice(1).map((r) => (
+            <Link className="sl-list" key={r.id} to={"/attempt/" + r.id}>
+              {r.title} · {r.progress}/{r.size} câu
+            </Link>
+          ))}
+        </section>
+      )}
       <section>
         <h3>
           <Target /> Mục tiêu hôm nay
@@ -256,7 +276,7 @@ function Home({
           </div>
         </details>
       </section>
-      <section className="wide">
+      <section className="full">
         <h3>
           <Zap /> Tổng quan luyện tập
         </h3>
@@ -264,7 +284,7 @@ function Home({
           {[
             [d.count, "Câu đã làm"],
             [percent(d.hits, d.count), "Chính xác"],
-            [d.best, "Combo tốt nhất"],
+            [d.completed, "Bộ đã hoàn thành"],
             [
               d.seconds < 60 ? d.seconds : Math.round(d.seconds / 60),
               d.seconds < 60 ? "Giây luyện" : "Phút luyện",
@@ -276,8 +296,8 @@ function Home({
             </div>
           ))}
         </div>
-        <Calendar d={d} />
       </section>
+      <Breakdown d={d} />
       <section>
         <h3>
           <Flame /> {d.current} ngày liên tiếp
@@ -325,12 +345,18 @@ function Home({
           </small>
         )}
         <div className="sl-row">
-          <button onClick={() => goto(1)}>Sổ tay</button>
+          <button onClick={() => goto(1)}>Sổ tay câu sai</button>
+          {d.library.some((i) => i.wrong && i.retry) && (
+            <button onClick={() => start("mistakes")}>Luyện lại câu sai</button>
+          )}
           <button onClick={() => goto(2)}>Thẻ nhớ</button>
         </div>
       </section>
       <section className="wide">
-        <h3>Bài luyện gần đây</h3>
+        <div className="sl-row">
+          <h3>Hoạt động gần đây</h3>
+          <Link to="/app/history">Lịch sử học tập</Link>
+        </div>
         {!d.recent.length && (
           <div className="sl-row">
             <Foxy pose={10} />
@@ -344,7 +370,15 @@ function Home({
             to={(r.done ? "/result/" : "/attempt/") + r.id}
           >
             {r.title}
-            <small>{r.done ? date(r.at) : "Tiếp tục →"}</small>
+            <small>
+              {r.done
+                ? (r.score === undefined
+                    ? "Hoàn thành"
+                    : r.score + " / " + r.max + " điểm") +
+                  " · " +
+                  date(r.at)
+                : r.progress + "/" + r.size + " câu · Tiếp tục →"}
+            </small>
           </Link>
         ))}
       </section>
@@ -502,7 +536,7 @@ function Notebook({ d, start }: Props) {
             Luyện câu đã lưu
           </button>
         </div>
-        <p>{list.length} câu từ bài đã nộp còn cho phép xem lại.</p>
+        <p>{list.length} câu từ các phiên đã hoàn thành.</p>
       </section>
       {list.map((i) => (
         <section className="full" key={i.ref}>
@@ -945,7 +979,7 @@ function Challenge({ id, exit }: { id: string; exit: () => void }) {
                     const { data } = await api.post(
                       "/smart/sessions/" + g.id + "/restart",
                     );
-                    location.assign("/app/smart?tab=3&session=" + data.id);
+                    location.assign("/app?tab=3&session=" + data.id);
                   } catch (e) {
                     toast(message(e), true);
                   }
@@ -971,65 +1005,9 @@ function Analytics({
   page: number;
   paginate: (n: number) => void;
 }) {
-  const trend = d.trend.filter((t) => t.n >= 5).slice(-14);
   return (
     <>
-      <section className="wide">
-        <h2>Độ chính xác luyện tập</h2>
-        <p>
-          {d.hits}/{d.count} câu · {percent(d.hits, d.count)} ·{" "}
-          {Math.round(d.seconds / 60)} phút · Combo {d.best}
-        </p>
-        {d.stats
-          .filter((s) => s.n >= 5)
-          .map((s) => (
-            <div key={JSON.stringify(s)}>
-              <p>
-                {s.topic ? s.subject + " / " : ""}
-                {s.name} · {percent(s.hits, s.n)}{" "}
-                {s.topic
-                  ? s.hits / s.n < 0.6
-                    ? " · Cần ôn"
-                    : s.hits / s.n >= 0.85
-                      ? " · Nắm vững"
-                      : ""
-                  : ""}
-              </p>
-              <progress value={s.hits} max={s.n} />
-            </div>
-          ))}
-        <small>Từ 5 câu mỗi nhóm. Cần ôn dưới 60%, nắm vững từ 85%.</small>
-        {trend.length >= 2 && (
-          <>
-            <h3>Tiến bộ theo ngày</h3>
-            <svg
-              viewBox="-6 -6 312 112"
-              role="img"
-              aria-label="Độ chính xác từ 0 đến 100 phần trăm"
-            >
-              <polyline
-                points={trend
-                  .map((t, i) =>
-                    [
-                      (i * 300) / (trend.length - 1),
-                      100 - (t.hits * 100) / t.n,
-                    ].join(","),
-                  )
-                  .join(" ")}
-                stroke="#2563eb"
-                strokeWidth="3"
-                fill="none"
-              />
-            </svg>
-            {trend.map((t) => (
-              <small key={t.date}>
-                {date(t.date)} · {percent(t.hits, t.n)}　
-              </small>
-            ))}
-          </>
-        )}
-        <Calendar d={d} />
-      </section>
+      <Breakdown d={d} />
       <section>
         <h3>Lịch sử XP</h3>
         {d.ledger.map((l) => (
@@ -1139,6 +1117,81 @@ function Ranking({ d }: { d: Profile }) {
           Cấp {r.level} · {r.xp} XP
         </div>
       ))}
+    </section>
+  );
+}
+
+function Breakdown({ d }: { d: Profile }) {
+  const trend = d.trend.slice(-14);
+  const labels: Record<string, string> = {
+    short: "Trả lời ngắn",
+    single: "Một đáp án",
+    multiple: "Nhiều đáp án",
+    boolean: "Đúng/Sai",
+  };
+  return (
+    <section className="wide">
+      <h2>Độ chính xác luyện tập</h2>
+      <p>
+        {d.hits}/{d.count} câu · {percent(d.hits, d.count)} · Chuỗi đúng dài
+        nhất · {d.best}
+      </p>
+      {d.stats.map((s) => (
+        <div key={JSON.stringify(s)}>
+          <p>
+            {s.topic ? s.subject + " / " : ""}
+            {s.name} · {percent(s.hits, s.n)}{" "}
+            {s.topic && s.n >= 5
+              ? s.hits / s.n < 0.6
+                ? " · Cần ôn"
+                : s.hits / s.n >= 0.85
+                  ? " · Nắm vững"
+                  : ""
+              : ""}
+          </p>
+          <progress value={s.hits} max={s.n} />
+        </div>
+      ))}
+      <small>Từ 5 câu mỗi nhóm. Cần ôn dưới 60%, nắm vững từ 85%.</small>
+      {trend.length >= 2 && (
+        <>
+          <h3>Tiến bộ theo ngày</h3>
+          <svg
+            viewBox="-6 -6 312 112"
+            role="img"
+            aria-label="Độ chính xác từ 0 đến 100 phần trăm"
+          >
+            <polyline
+              points={trend
+                .map((t, i) =>
+                  [
+                    (i * 300) / (trend.length - 1),
+                    100 - (t.hits * 100) / t.n,
+                  ].join(","),
+                )
+                .join(" ")}
+              stroke="#2563eb"
+              strokeWidth="3"
+              fill="none"
+            />
+          </svg>
+          {trend.map((t) => (
+            <small key={t.date}>
+              {date(t.date)} · {percent(t.hits, t.n)}　
+            </small>
+          ))}
+        </>
+      )}
+      <h3>Theo dạng câu hỏi</h3>
+      {!d.types.length && (
+        <p>Hãy kiểm tra câu trả lời đầu tiên để xem phân tích.</p>
+      )}
+      {d.types.map((t) => (
+        <p key={t.name}>
+          {labels[t.name]} · {t.hits}/{t.n} · {percent(t.hits, t.n)}
+        </p>
+      ))}
+      <Calendar d={d} />
     </section>
   );
 }

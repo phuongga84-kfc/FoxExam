@@ -1,5 +1,5 @@
 export type User = {
-  consentRequired?:boolean;
+  consentRequired?: boolean;
   id: string;
   fullName: string;
   email: string;
@@ -9,7 +9,9 @@ export type User = {
   status: string;
 };
 export type Row = {
- examId?:string; userId?:string;essayState?:"pending"|"done";
+  legacy?: boolean;
+  examId?: string;
+  userId?: string;
   _id: string;
   name?: string;
   fullName?: string;
@@ -28,27 +30,34 @@ export type Row = {
 };
 export type Page<T> = { items: T[]; total: number };
 export type Question = {
-  questionId?: string; optionIds?: string[]; shuffleStatements?: boolean;
+  questionId?: string;
+  optionIds?: string[];
+  shuffleStatements?: boolean;
   text: string;
   type: "single" | "multiple" | "boolean" | "short" | "essay";
-  topic?:string;
-  essay?:{instructions:string;reference:string;rubric:{name:string;maxScore:number}[];strictness:"linh hoạt"|"tiêu chuẩn"|"nghiêm ngặt";ai:boolean;allowImage?:boolean;limit:number};
-  accepted?:string[];
-  scale?:number[];
+  topic?: string;
+  accepted?: string[];
+  scale?: number[];
   options: string[];
   correct: number[];
   points: number;
   explanation: string;
 };
-export type Section = { title: string; material?:string; count: number; group: string };
+export type Section = {
+  title: string;
+  material?: string;
+  count: number;
+  group: string;
+};
 export type SectionView = {
   sections?: Pick<Section, "title" | "count" | "material">[];
   restartNumbers?: boolean;
 };
 export type Exam = {
-  canResume?:boolean; attemptsUsed?:number; canStart?:boolean;
+  legacy?: boolean;
+  canCopy?: boolean;
+  canResume?: boolean;
   createdAt?: string;
-  hasEssay?:boolean; pending?:number;
   _id: string;
   sections?: Section[];
   updatedAt: string;
@@ -60,9 +69,6 @@ export type Exam = {
   purpose?: string;
   description: string;
   instructions: string;
-  duration: number;
-  startAt: string | null;
-  endAt: string | null;
   maxScore: number;
   passScore: number;
   examType: "class" | "public";
@@ -74,20 +80,14 @@ export type Exam = {
   participants: number;
   questions: Question[];
   settings: {
-    essayGrading?:"teacher"|"gemini";
-    scoring?:"weighted"|"direct"; mode?:"test"|"practice"; retryWrong?:boolean;
+    scoring?: "weighted" | "direct";
     sectionOrder?: "fixed" | "all" | "group";
     hideSections?: boolean;
     restartNumbers?: boolean;
     shareRanking?: boolean;
     allowGuest: boolean;
-    attemptLimit: number;
     shuffleQuestions: boolean;
     shuffleAnswers: boolean;
-    showScore: boolean;
-    showCorrect: boolean;
-    allowReview: boolean;
-    showExplanation: boolean;
   };
 };
 export type Stats = {
@@ -110,8 +110,6 @@ export type Stats = {
   recentClasses: Row[];
   recentExams: Row[];
   activity: Row[];
-  open: Row[];
-  upcoming: Row[];
 };
 export type Answer = number[] | string;
 export type Run = SectionView & {
@@ -119,25 +117,40 @@ export type Run = SectionView & {
   _id: string;
   title: string;
   status: string;
-  deadline: string;
+  startedAt: string;
   revision: number;
-  student?:boolean;combo?:number;best?:number;canSave?:boolean;
-  feedback?:{correct:boolean;key:string[];explanation:string}; reviewIndex?:number; practice?:boolean; practiceSync?:boolean; practiceIndex:number; reviewIndices?:number[]; checked:number[]; retryWrong?:boolean;
+  student?: boolean;
+  combo?: number;
+  best?: number;
+  canSave?: boolean;
+  feedback?: { correct: boolean; key: string[]; explanation: string };
+  reviewIndex?: number;
+  practice?: boolean;
+  practiceIndex: number;
+  reviewIndices?: number[];
+  checked: number[];
+  retryWrong?: boolean;
   answers: Answer[];
-  flags: number[];
   questions: (Pick<Question, "text" | "options" | "type" | "points"> & {
-    questionId?:string;optionIds?:string[];instructions?:string;allowImage?:boolean;limit?:number;
-    grading?:Pick<Question,"correct"|"accepted"|"scale"|"explanation">;
-    check?:{hashes:string[];explanation:string};
+    questionId?: string;
+    optionIds?: string[];
   })[];
 };
-export type Result = Row & {canStart?:boolean;examType?:"public"|"class";practice?:boolean;student?:boolean;total?:number;best?:number;code?:string} &
-  SectionView & {
+export type Result = Row & {
+  canStart?: boolean;
+  examType?: "public" | "class";
+  practice?: boolean;
+  student?: boolean;
+  total?: number;
+  best?: number;
+  code?: string;
+} & SectionView & {
     examId: string;
-    retryWrong?:boolean;
-    reviewIndices?:number[];
-    sectionScores?:{title:string;maxScore:number;score?:number}[];
-    essays?:{index:number;status:string;grading:"teacher"|"gemini"|"grading"|"failed"|"reviewing";finalScore?:number;feedback?:string}[]; objectivePoints?:number;
+    retryWrong?: boolean;
+    reviewIndices?: number[];
+    sectionScores?: { title: string; maxScore: number; score?: number }[];
+    essays?: { index: number; finalScore?: number; feedback?: string }[];
+    objectivePoints?: number;
     canRank: boolean;
     correctCount?: number;
     wrongCount?: number;
@@ -145,8 +158,11 @@ export type Result = Row & {canStart?:boolean;examType?:"public"|"class";practic
     questions?: {
       text: string;
       options: string[];
-      type:Question["type"]; accepted?:string[];
-      outcome?:"blank"|"correct"|"wrong";bookmarkable?:boolean;answer: Answer;
+      type: Question["type"];
+      accepted?: string[];
+      outcome?: "blank" | "correct" | "wrong";
+      bookmarkable?: boolean;
+      answer: Answer;
       correct?: number[];
       explanation?: string;
     }[];

@@ -1,8 +1,14 @@
 // Append revisions independently. Keep the matching versioned Markdown snapshots.
 type Revision = { version: string; effectiveDate: string; material: boolean };
 export const revisions: Record<"privacy" | "terms", Revision[]> = {
-  privacy: [{ version: "1.0", effectiveDate: "20/12/2026", material: true }],
-  terms: [{ version: "1.0", effectiveDate: "20/12/2026", material: true }],
+  privacy: [
+    { version: "1.0", effectiveDate: "20/12/2026", material: true },
+    { version: "1.1", effectiveDate: "20/12/2026", material: true },
+  ],
+  terms: [
+    { version: "1.0", effectiveDate: "20/12/2026", material: true },
+    { version: "1.1", effectiveDate: "20/12/2026", material: true },
+  ],
 };
 export const versions = {
   privacyVersion: revisions.privacy.at(-1)!.version,

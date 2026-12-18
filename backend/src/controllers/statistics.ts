@@ -39,7 +39,13 @@ function filter(req: Request): Scope {
       ),
       "i",
     );
-  return scope;
+  return {
+    ...scope,
+    "settings.mode":
+      a.role === "teacher" && req.query.legacy === "1"
+        ? { $ne: "practice" }
+        : "practice",
+  };
 }
 export const results = action(async (req) => {
   const scope = filter(req),
@@ -49,8 +55,7 @@ export const results = action(async (req) => {
     teacher = actor(req).role === "teacher";
   const rows = await Attempt.find(scope)
     .select(
-      "name title examId userId startedAt submittedAt status score maxScore settings.showScore" +
-        (teacher ? " essays.status" : ""),
+      "name title examId userId startedAt submittedAt status score maxScore settings.showScore",
     )
     .sort(
       teacher && p.order
@@ -62,14 +67,6 @@ export const results = action(async (req) => {
   return {
     items: rows.map((r) => ({
       ...r.toObject(),
-      essays: undefined,
-      ...(teacher && r.essays?.length
-        ? {
-            essayState: r.essays.every((e) => e.status === "finalized")
-              ? "done"
-              : "pending",
-          }
-        : {}),
       score:
         actor(req).role === "teacher" || r.settings.showScore
           ? r.score
@@ -87,12 +84,12 @@ export const excel = action(async (req, res) => {
   sheet
     .addRow([
       "Học sinh",
-      "Đề thi",
+      "Bộ câu hỏi",
       "Trạng thái",
       "Điểm",
       "Điểm tối đa",
       "Bắt đầu",
-      "Nộp bài",
+      "Hoàn thành",
     ])
     .commit();
   for await (const r of Attempt.find(filter(req))
