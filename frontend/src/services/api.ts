@@ -37,7 +37,7 @@ export function refresh() {
       session.setState({ ...r.data, ready: true });
     })
     .catch((e) => {
-      reset();
+      if (axios.isAxiosError(e) && e.response?.status === 401) reset();
       throw e;
     })
     .finally(() => {

@@ -6,6 +6,8 @@ services:
     env_file: ${FOXEXAM_API_ENV_FILE:-backend/.env.production}
     environment:
       NODE_ENV: production
+      # Only the web service can reach this unpublished API on the Compose network.
+      TRUSTED_PROXY: uniquelocal
     restart: unless-stopped
   web:
     build:
@@ -13,6 +15,8 @@ services:
       target: web
       args:
         VITE_API_URL: ${FOXEXAM_WEB_API_URL:-/api}
+    environment:
+      FOX_TRUSTED_INGRESS: ${FOX_TRUSTED_INGRESS:-127.0.0.1}
     ports:
       - "127.0.0.1:8080:80"
     depends_on:

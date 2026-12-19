@@ -1,5 +1,3 @@
-import { GuestConsent } from "../models/index.js";
-import { consent } from "../validators/domain.js";
 import { randomUUID } from "node:crypto";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
@@ -105,19 +103,6 @@ export async function start(req: Request, res: Response, id: string) {
     428,
     "Vui lòng xác nhận điều khoản trước khi bắt đầu",
   );
-  if (!req.actor) {
-    const entry = consent.parse(req.body?.consent);
-    const key = {
-      guestId,
-      termsVersion: entry.termsVersion,
-      privacyVersion: entry.privacyVersion,
-    };
-    await GuestConsent.updateOne(
-      key,
-      { $setOnInsert: { ...entry, guestId, acceptedAt: new Date() } },
-      { upsert: true },
-    );
-  }
   const legacy =
     last && !last.questions[0]?.questionId
       ? await Attempt.findById(last._id)

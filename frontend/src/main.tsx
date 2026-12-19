@@ -1,6 +1,6 @@
 import { ConsentGate } from "./legal/Consent";
 
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createBrowserRouter,
@@ -73,8 +73,32 @@ const ForgotPassword = lazy(() =>
 import "./styles.css";
 import "./workspace.css";
 import "./phase2.css";
-if (!/^\/(privacy|terms)\/?$/.test(location.pathname))
-  await refresh().catch(() => {});
+function Startup() {
+  const ready = session((state) => state.ready);
+  const [failed, setFailed] = useState(false);
+  const legalPage = /^\/(privacy|terms)\/?$/.test(location.pathname);
+  useEffect(() => {
+    if (!ready && !legalPage && !failed)
+      void refresh().catch(() => setFailed(true));
+  }, [ready, legalPage, failed]);
+  if (ready || legalPage) return <RouterProvider router={router} />;
+  return (
+    <main className="standalone">
+      {failed ? (
+        <section className="panel">
+          <p role="alert">
+            Chưa thể kiểm tra phiên đăng nhập. Vui lòng kiểm tra kết nối.
+          </p>
+          <button className="primary" onClick={() => setFailed(false)}>
+            Thử lại
+          </button>
+        </section>
+      ) : (
+        <p role="status">Đang kiểm tra phiên đăng nhập…</p>
+      )}
+    </main>
+  );
+}
 function Home() {
   const user = session((s) => s.user);
   return user ? <Navigate to="/app" replace /> : <Landing />;
@@ -150,7 +174,7 @@ const router = createBrowserRouter(
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={cache}>
     <Suspense fallback={<State loading />}>
-      <RouterProvider router={router} />
+      <Startup />
     </Suspense>
     <Toast />
   </QueryClientProvider>,

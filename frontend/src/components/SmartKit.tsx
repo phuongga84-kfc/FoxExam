@@ -1,3 +1,4 @@
+import { preferences } from "../services/storage";
 import { useState, useEffect } from "react";
 import { Volume2, VolumeX, Settings2, Flame } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -23,8 +24,8 @@ let ctx: AudioContext | undefined,
   bus: GainNode | undefined,
   last = "",
   when = 0;
-let volume = Number(localStorage.getItem("fox-volume") ?? 0.35),
-  mute = localStorage.getItem("fox-mute") === "1";
+let volume = Number(preferences.getItem("fox-volume") ?? 0.35),
+  mute = preferences.getItem("fox-mute") === "1";
 export function unlock() {
   try {
     ctx ??= new AudioContext();
@@ -89,7 +90,7 @@ export function AudioControls() {
         onClick={() => {
           mute = !mute;
           set(mute);
-          localStorage.setItem("fox-mute", mute ? "1" : "0");
+          preferences.setItem("fox-mute", mute ? "1" : "0");
           if (mute) bus?.disconnect();
           else play("yes");
         }}
@@ -112,7 +113,7 @@ export function AudioControls() {
               onChange={(e) => {
                 volume = +e.target.value;
                 change(volume);
-                localStorage.setItem("fox-volume", String(volume));
+                preferences.setItem("fox-volume", String(volume));
               }}
             />
           </label>

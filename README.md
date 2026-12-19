@@ -20,7 +20,7 @@ Setup tạo khóa JWT ngẫu nhiên và giữ cấu hình hiện có. API mặc 
 
 ## Luyện tập
 
-Học sinh vào Tổng quan tại `/app` để tiếp tục phiên dở, xem tiến độ, độ chính xác, xu hướng, chủ đề, sổ tay và hoạt động gần đây. Liên kết cũ `/app/smart` chuyển về Tổng quan. Khách dùng mã hoặc liên kết khi chủ bộ cho phép và cần giữ cookie để tiếp tục.
+Học sinh vào Tổng quan tại `/app` để tiếp tục phiên dở, xem tiến độ, độ chính xác, xu hướng, chủ đề, sổ tay và hoạt động gần đây. Liên kết cũ `/app/smart` chuyển về Tổng quan. Khách dùng mã hoặc liên kết khi chủ bộ cho phép, chỉ cần nhập tên hiển thị và giữ cookie để tiếp tục. Không có bước xác nhận tuổi, điều khoản hay quyền riêng tư khi làm bài với tư cách khách. Quy trình chấp thuận của tài khoản không thay đổi.
 
 Mỗi phiên có bản chụp nội dung và thứ tự riêng. Chọn hoặc nhập câu trả lời rồi bấm kiểm tra để nhận phản hồi từ máy chủ. Mất mạng thì kết nối lại trước khi kiểm tra. Lần kiểm tra đầu quyết định điểm. Có thể bỏ qua và ôn lại sau khi hoàn thành nếu được bật. Thời gian chỉ là chỉ số học tập. Giáo viên có thể bật bảng xếp hạng theo bộ.
 
@@ -64,6 +64,12 @@ Test API và Playwright dùng MongoDB tạm. Cần binary MongoDB, trình duyệ
 `npm run build` dùng `frontend/.env.production`. Đổi `VITE_API_URL` trước khi build nếu API dùng địa chỉ riêng. Backend đọc `backend/.env.production` khi chạy `npm run start -w backend`. Các biến trong file frontend có tiền tố `VITE_` sẽ xuất hiện trong bản web.
 
 Dockerfile có hai target api và web. Nginx phục vụ SPA, xử lý deep link và reverse proxy /api đến Express. Compose kết nối MongoDB Atlas qua backend/.env.production và chỉ bind cổng web vào loopback 8080.
+
+### IP người dùng và giới hạn tần suất
+
+Khi chạy API trực tiếp, để TRUSTED_PROXY chưa đặt. Compose không công khai cổng API và chỉ dùng mạng nội bộ cho web và API. Nginx ghi đè X-Forwarded-For bằng địa chỉ người dùng mà nó xác định. Nếu chạy sau một proxy TLS khác, đặt FOX_TRUSTED_INGRESS trong môi trường Compose thành IP của proxy đó theo góc nhìn của container web. Proxy ngoài phải đặt lại X-Forwarded-For theo IP kết nối thật. Mặc định chỉ tin 127.0.0.1. Không tin toàn Internet hoặc cho phép truy cập trực tiếp vào cổng của proxy nội bộ từ bên ngoài. Nếu thay đổi mạng Compose, giới hạn TRUSTED_PROXY theo IP hoặc CIDR tin cậy thực tế.
+
+Trước phát hành, xác nhận hai máy khác mạng được tính riêng qua toàn bộ chuỗi proxy. Mỗi thao tác xác thực có giới hạn 160 yêu cầu trong 15 phút cho mỗi IP và 40 cho mỗi cặp IP và email hợp lệ. Khi không có email, hạn mức 40 dùng chung theo IP cho thao tác đó. Tên miền và tài khoản người dùng thật không cần thiết cho kiểm thử này.
 
 Web build qua Docker mặc định gọi `/api` trên cùng origin để Nginx chuyển tiếp tới dịch vụ `api` của Compose. Nếu chủ động triển khai API ở tên miền khác, đặt `FOXEXAM_WEB_API_URL` thành URL API trước khi build web. Với frontend build ngoài Docker, dùng `VITE_API_URL`.
 

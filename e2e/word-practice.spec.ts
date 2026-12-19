@@ -75,7 +75,6 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
     const g = await ctx.newPage();
     await g.goto(join!);
     await g.getByLabel("Tên hiển thị").fill("An Nguyễn");
-    await acceptLegal(g);
     await g.getByRole("button", { name: "Bắt đầu luyện tập" }).click();
     let checks = 0;
     await g.route("**/practice", (route) => {
@@ -157,7 +156,6 @@ test("Word, điểm trực tiếp, luyện lại, thùng rác và khôi phục",
     await page.getByRole("button", { name: "Xuất bản" }).click();
     await page.getByRole("button", { name: "Xác nhận" }).click();
     await g.goto(join!);
-    await acceptLegal(g);
     await g.getByRole("button", { name: "Bắt đầu luyện tập" }).click();
     await g.getByRole("radio", { name: "Hai", exact: true }).check();
     const advance = async (last = false) => {

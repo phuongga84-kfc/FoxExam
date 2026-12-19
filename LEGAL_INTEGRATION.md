@@ -7,7 +7,7 @@ Bản 1.0 trong frontend/src/legal được giữ nguyên làm bằng chứng v�
 | Giao diện | Thay đổi |
 |---|---|
 | POST /api/auth/register | Bắt buộc có consent. Tạo tài khoản và ghi chấp thuận trong cùng tài liệu |
-| POST /api/exams/:id/start | Khách cần guestName và consent cho lượt mới. Lượt đang làm được ưu tiên tiếp tục. Tài khoản thiếu chấp thuận không thể tạo lượt mới |
+| POST /api/exams/:id/start | Khách chỉ cần guestName khi bộ cho phép khách. Không tạo bản ghi chấp thuận cho khách. Giữ nguyên lịch sử cũ. Lượt đang làm được ưu tiên tiếp tục. Tài khoản thiếu chấp thuận không thể tạo lượt mới |
 | GET /api/exams/code/:code và chi tiết bộ câu hỏi | Có thêm canResume để hiển thị đúng biểu mẫu |
 | Đăng nhập, refresh và GET /api/auth/me | Thêm consentRequired trong thông tin người dùng |
 | GET /api/legal/history | Chỉ trả lịch sử của chính người dùng đăng nhập |

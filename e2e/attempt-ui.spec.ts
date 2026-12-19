@@ -75,7 +75,6 @@ for (const [width, height] of sizes)
             ),
           ).toBeLessThanOrEqual(0);
         await layout();
-        if (role === "guest") await acceptLegal(p);
         await start.click();
         const cards = p.locator(".exam-question");
         const first = cards.first();
@@ -114,7 +113,6 @@ for (const [width, height] of sizes)
         await p
           .getByRole("link", { name: "Luyện tập lại", exact: true })
           .click();
-        if (role === "guest") await acceptLegal(p);
         await start.click();
         await expect(cards).toHaveCount(1);
         expect(p.url()).not.toEqual(attempt);

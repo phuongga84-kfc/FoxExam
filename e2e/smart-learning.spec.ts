@@ -115,7 +115,6 @@ test("Tổng quan, phản hồi máy chủ và ôn tập", async ({ browser, bas
     if (student) await smart("settings", { goal: 5, rank: i === 5 });
     const run = (
       await post("/exams/" + exam._id + "/start", {
-        consent,
         guestName: "An Nguyễn",
       })
     )._id;
@@ -424,7 +423,6 @@ test("Tổng quan, phản hồi máy chủ và ôn tập", async ({ browser, bas
           "/attempts/" +
           (
             await post("/exams/" + item._id + "/start", {
-              consent,
               guestName: "An Nguyễn",
             })
           )._id;

@@ -23,5 +23,6 @@ USER node
 CMD ["node","backend/dist/server.js"]
 
 FROM nginx:stable-alpine AS web
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+ENV FOX_TRUSTED_INGRESS=127.0.0.1
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/frontend/dist /usr/share/nginx/html

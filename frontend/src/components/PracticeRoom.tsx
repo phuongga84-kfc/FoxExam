@@ -1,3 +1,4 @@
+import { temporary } from "../services/storage";
 import {
   AudioControls,
   Combo,
@@ -42,7 +43,7 @@ export function PracticeRoom({ run }: { run: Run }) {
     if (!review && run.feedback) return run.answers[index];
     try {
       return (
-        JSON.parse(sessionStorage.getItem(draftKey) ?? "null") ??
+        JSON.parse(temporary.getItem(draftKey) ?? "null") ??
         (q?.type === "short" ? "" : [])
       );
     } catch {
@@ -86,7 +87,7 @@ export function PracticeRoom({ run }: { run: Run }) {
     show(null);
     give(undefined);
     try {
-      sessionStorage.setItem(
+      temporary.setItem(
         key + ":" + revision.current,
         JSON.stringify(value),
       );
@@ -113,7 +114,7 @@ export function PracticeRoom({ run }: { run: Run }) {
       });
       revision.current = data.revision;
       try {
-        sessionStorage.removeItem(key + ":" + before);
+        temporary.removeItem(key + ":" + before);
       } catch {}
       void cache.invalidateQueries({
         predicate: (x) =>

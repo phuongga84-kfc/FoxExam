@@ -1,3 +1,4 @@
+import { preferences } from "../services/storage";
 import { activitySettings, Finder, Themes } from "../components/Workspace";
 import { PanelLeft, ChevronRight, Layers3, SunMoon } from "lucide-react";
 import { useLocation } from "react-router-dom";
@@ -39,7 +40,7 @@ export function Shell() {
     signedOut = useRef(false),
     [mobile, setMobile] = useState(false),
     [finder, showFinder] = useState(false),
-    [compact, fold] = useState(localStorage.getItem("fox-fold") === "1"),
+    [compact, fold] = useState(preferences.getItem("fox-fold") === "1"),
     [themes, showThemes] = useState(false),
     pathname = useLocation().pathname.replace(/\/$/, ""),
     [alerts, setAlerts] = useState(false);
@@ -186,7 +187,7 @@ export function Shell() {
             aria-label={compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
             onClick={() => {
               fold(!compact);
-              localStorage.setItem("fox-fold", compact ? "0" : "1");
+              preferences.setItem("fox-fold", compact ? "0" : "1");
             }}
           >
             <PanelLeft size={19} />

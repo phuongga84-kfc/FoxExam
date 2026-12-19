@@ -14,6 +14,7 @@ export const env = z
     MONGODB_PASSWORD: z.string().optional(),
     MONGODB_DATABASE: z.string().trim().min(1).default("foxexam"),
     WEB_ORIGIN: z.string().url(),
+    TRUSTED_PROXY: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().default(4000),
     NODE_ENV: z.string().default("development"),
     SMTP_URL: z.string().optional(),

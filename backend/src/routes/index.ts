@@ -13,19 +13,35 @@ import * as s from "../controllers/statistics.js";
 import * as attempts from "../services/attempts.js";
 import { authorize, identify } from "../middlewares/auth.js";
 import { action } from "../utils/http.js";
-import { id } from "../validators/domain.js";
+import { email, id } from "../validators/domain.js";
 export const api = Router();
-const limit = rateLimit({
+const authWindow = {
   windowMs: 900000,
-  // Browser scenarios share a loopback IP and register separate users.
-  limit:
-    process.env.NODE_ENV === "test" && process.env.FOX_BROWSER_TEST === "1"
-      ? 160
-      : 40,
-  standardHeaders: "draft-7",
+  standardHeaders: "draft-7" as const,
   legacyHeaders: false,
   message: { message: "Quá nhiều yêu cầu. Vui lòng thử lại sau." },
-});
+};
+// Independent action budgets. Bound total traffic even when emails vary on a shared IP.
+const limit = [
+  rateLimit({
+    ...authWindow,
+    limit: 160,
+    keyGenerator: (req) =>
+      req.route.path + ":" + ipKeyGenerator(req.ip ?? "unknown"),
+  }),
+  rateLimit({
+    ...authWindow,
+    limit: 40,
+    keyGenerator: (req) => {
+      const account = email.safeParse(req.body?.email);
+      return [
+        req.route.path,
+        ipKeyGenerator(req.ip ?? "unknown"),
+        account.success ? account.data : "",
+      ].join(":");
+    },
+  }),
+];
 api.post("/auth/register", limit, auth.register);
 api.post("/auth/login", limit, auth.login);
 api.post("/auth/refresh", auth.refresh);

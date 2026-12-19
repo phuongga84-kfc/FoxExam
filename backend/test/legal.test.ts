@@ -203,35 +203,21 @@ test("legacy account can finish an active attempt and must explicitly accept bef
     );
   }
 });
-test("guest confirmation binds to signed session, permits resume, and is required for every new attempt", async () => {
-  const { GuestConsent, Attempt } = await import("../src/models/index.js");
+test("guest starts, resumes and retries by name without recording consent", async () => {
+  const { GuestConsent } = await import("../src/models/index.js");
   const e = await publishedExam();
   const guest = request.agent(app);
   const path = "/api/exams/" + e._id + "/start";
   const guestName = "Khách thử";
-  const start = (value: unknown) =>
-    guest.post(path).send({ guestName, consent: value });
-  for (const value of invalid) await start(value).expect(400);
-  assert.equal(await GuestConsent.countDocuments(), 0);
-  assert.equal(await Attempt.countDocuments({ examId: e._id }), 0);
-  const id = (await start(consent).expect(200)).body._id;
-  assert.equal((await start(undefined).expect(200)).body._id, id);
+  const start = () => guest.post(path).send({ guestName }).expect(200);
+  await guest.post(path).send({ guestName: " " }).expect(400);
+  const id = (await start()).body._id;
+  assert.equal((await start()).body._id, id);
   await guest
     .post("/api/attempts/" + id + "/practice")
     .send({ action: "skip", index: 0 })
     .expect(200);
-  await start(undefined).expect(400);
-  await start(consent).expect(200);
-  const attempt = await Attempt.findById(id);
-  const entries = await GuestConsent.find({ guestId: attempt!.guestId }).lean();
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].termsVersion, "1.1");
-  assert.equal(entries[0].privacyVersion, "1.1");
-  assert.ok(entries[0].acceptedAt instanceof Date);
-  assert.doesNotMatch(
-    JSON.stringify(entries),
-    /"(ip|userAgent|device|user-agent)":/i,
-  );
+  assert.notEqual((await start()).body._id, id);
   await request(app).post(path).send({ guestName, consent }).expect(200);
-  assert.equal(await GuestConsent.countDocuments(), 2);
+  assert.equal(await GuestConsent.countDocuments(), 0);
 });

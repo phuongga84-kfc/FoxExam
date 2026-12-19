@@ -8,7 +8,12 @@
     <link rel="icon" type="image/png" href="/src/assets/fox-logo.png" />
     <title>FoxExam · FoxLabs</title>
     <script>
-      const mode = localStorage.getItem("fox-theme") || "system";
+      let mode = "system";
+      try {
+        mode = localStorage.getItem("fox-theme") || mode;
+      } catch {
+        // Storage is optional.
+      }
       document.documentElement.classList.toggle(
         "dark",
         mode === "dark" ||

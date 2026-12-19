@@ -50,14 +50,34 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
   });
   try {
     const g = await ctx.newPage();
+    const blocked = await browser.newPage({
+      baseURL: new URL(page.url()).origin,
+    });
+    try {
+      await blocked.addInitScript(() => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException("Full", "QuotaExceededError");
+        };
+      });
+      await blocked.goto(join!);
+      await blocked.getByLabel("Tên hiển thị").fill("Khách thử");
+      const sent = blocked.waitForRequest((r) => r.url().endsWith("/start"));
+      await blocked.getByRole("button", { name: "Bắt đầu luyện tập" }).click();
+      expect((await sent).postDataJSON()).toEqual({ guestName: "Khách thử" });
+      await expect(
+        blocked.getByRole("radio", { name: "Hai", exact: true }),
+      ).toBeVisible();
+    } finally {
+      await blocked.close();
+    }
     await g.goto(join!);
     const start = g.getByRole("button", {
       name: /^(Bắt đầu|Tiếp tục) luyện tập$/,
     });
     await expect(start).toBeDisabled();
     await g.getByLabel("Tên hiển thị").fill("Minh An");
-    await expect(start).toBeDisabled();
-    await acceptLegal(g);
+    await expect(start).toBeEnabled();
+    await expect(g.getByRole("checkbox")).toHaveCount(0);
     await g.screenshot({
       path: ".local/legal-shots/guest.png",
       fullPage: true,
@@ -94,7 +114,6 @@ test("thư mục, đề hai phần và khách xem bảng xếp hạng trên đi�
     ).toContainText("Minh An");
     await g.getByRole("button", { name: "Đổi tên" }).click();
     await g.getByLabel("Tên hiển thị").fill("Tên mới");
-    await acceptLegal(g);
     await expect(start).toBeEnabled();
     await page
       .getByRole("button", { name: "Bảng xếp hạng", exact: true })

@@ -1,4 +1,3 @@
-import { acceptLegal } from "../../e2e/consent";
 import {
   test,
   expect,
@@ -107,7 +106,6 @@ async function sit(
     (r) =>
       r.request().method() === "GET" && /\/api\/attempts\/[^/]+$/.test(r.url()),
   );
-  if (guest) await acceptLegal(p);
   await button(p, "Bắt đầu luyện tập").click();
   const initial = await (await start).json();
   expect(initial.questions).toHaveLength(2);
@@ -135,9 +133,7 @@ async function sit(
     unansweredCount: [0, 0, 0, 2, 0, 1][scenario],
     status: "submitted",
   };
-  const result = p.waitForResponse((r) =>
-    new URL(r.url()).pathname.endsWith("/result"),
-  );
+  let result: import("@playwright/test").Response | undefined;
   for (let j = 0; j < 2; j++) {
     const choice = answers[j];
     if (choice) {
@@ -159,15 +155,26 @@ async function sit(
       p,
       choice ? (j ? "Hoàn thành" : "Câu tiếp theo") : "Bỏ qua",
     );
-    if (options.double)
-      await next.evaluate((el: HTMLButtonElement) => {
-        el.click();
-        el.click();
-      });
-    else await next.click();
+    const advance = () =>
+      options.double
+        ? next.evaluate((el: HTMLButtonElement) => {
+            el.click();
+            el.click();
+          })
+        : next.click();
+    // Only the final action requests a result. Exclude answering and offline time.
+    if (j === 1) {
+      [result] = await Promise.all([
+        p.waitForResponse((r) =>
+          new URL(r.url()).pathname.endsWith("/result"),
+        ),
+        advance(),
+      ]);
+    } else await advance();
   }
   await expect(p).toHaveURL(/\/result\//);
-  const data = await (await result).json();
+  expect(result?.ok()).toBe(true);
+  const data = await result!.json();
   expect(data).toMatchObject(expectedWithoutStatus(expected));
   await expect(
     p.getByRole("heading", {

@@ -1,3 +1,4 @@
+import { preferences } from "../services/storage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Moon, Sun, Monitor, Search, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -8,7 +9,7 @@ import { create } from "zustand";
 
 const system = matchMedia("(prefers-color-scheme: dark)");
 const theme = create(() => ({
-  mode: localStorage.getItem("fox-theme") || "system",
+  mode: preferences.getItem("fox-theme") || "system",
 }));
 function apply() {
   const { mode } = theme.getState();
@@ -36,7 +37,7 @@ export function Themes() {
           key={key}
           aria-pressed={mode === key}
           onClick={() => {
-            localStorage.setItem("fox-theme", key);
+            preferences.setItem("fox-theme", key);
             theme.setState({ mode: key });
           }}
         >
@@ -170,7 +171,7 @@ export function Status({
 }
 
 export const activitySettings = create(() => ({
-  enabled: localStorage.getItem("fox-activity") !== "off",
+  enabled: preferences.getItem("fox-activity") !== "off",
 }));
 export function ActivityPreference() {
   const { enabled } = activitySettings();
@@ -185,7 +186,7 @@ export function ActivityPreference() {
           type="checkbox"
           checked={enabled}
           onChange={() => {
-            localStorage.setItem("fox-activity", enabled ? "off" : "on");
+            preferences.setItem("fox-activity", enabled ? "off" : "on");
             activitySettings.setState({ enabled: !enabled });
           }}
         />

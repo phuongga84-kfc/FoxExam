@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { api } from "./routes/index.js";
 import { HttpError } from "./utils/http.js";
 export const app = express();
+if (env.TRUSTED_PROXY) app.set("trust proxy", env.TRUSTED_PROXY);
 app.disable("x-powered-by");
 app.use(
   helmet(),

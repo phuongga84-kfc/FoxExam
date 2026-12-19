@@ -1,3 +1,4 @@
+import { preferences } from "../services/storage";
 import { LegalLinks, useConsent } from "../legal/Consent";
 import { useState } from "react";
 import {
@@ -120,10 +121,9 @@ function JoinCode() {
   );
 }
 export function Join() {
-  const legal = useConsent();
   const { code } = useParams();
   const [saved, remember] = useState(
-      () => localStorage.getItem("fox-guest-name") || "",
+      () => preferences.getItem("fox-guest-name") || "",
     ),
     [guestName, setName] = useState(saved),
     [editing, edit] = useState(!saved),
@@ -169,11 +169,6 @@ export function Join() {
                       <button onClick={() => edit(true)}>Đổi tên</button>
                     </p>
                   ))}
-                {!u &&
-                  q.data.state === "ongoing" &&
-                  q.data.settings.allowGuest &&
-                  !q.data.canResume &&
-                  legal.controls}
                 {q.data.state !== "ongoing" ? null : !u &&
                   !q.data.settings.allowGuest ? (
                   <Link className="primary" to={"/login?code=" + code}>
@@ -184,9 +179,7 @@ export function Join() {
                     className="primary"
                     disabled={
                       starting ||
-                      (!u &&
-                        (guestName.trim().length < 2 ||
-                          (!q.data.canResume && !legal.valid)))
+                      (!u && guestName.trim().length < 2)
                     }
                     onClick={async () => {
                       start(true);
@@ -198,12 +191,11 @@ export function Join() {
                               ? {}
                               : {
                                   guestName: guestName.trim(),
-                                  consent: legal.consent,
                                 },
                           );
                           if (!u) {
                             remember(guestName.trim());
-                            localStorage.setItem(
+                            preferences.setItem(
                               "fox-guest-name",
                               guestName.trim(),
                             );

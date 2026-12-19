@@ -1,3 +1,4 @@
+import { temporary } from "../services/storage";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -119,10 +120,10 @@ export function StudySummary({ r }: { r: Result }) {
       !d ||
       !r.student ||
       (!won.length && !up) ||
-      sessionStorage.getItem("celebrated-" + r._id)
+      temporary.getItem("celebrated-" + r._id)
     )
       return;
-    sessionStorage.setItem("celebrated-" + r._id, "1");
+    temporary.setItem("celebrated-" + r._id, "1");
     const t = setTimeout(() => play(up ? "up" : "badge"), 800);
     return () => clearTimeout(t);
   }, [!!d, r._id]);
